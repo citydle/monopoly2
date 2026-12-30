@@ -8,8 +8,10 @@ let gameStarted = false;
 let canRoll = true;
 let doublesCount = 0;
 let editingSpaceId = null;
+let lastDiceTotal = 0;
 
 const PLAYER_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#eab308", "#a855f7", "#f97316"];
+const HOUSE_COST = { brown: 50, lightblue: 50, pink: 100, orange: 100, red: 150, yellow: 150, green: 200, darkblue: 200 };
 
 // ========== DOM ==========
 const setupScreen = document.getElementById("setup-screen");
@@ -23,6 +25,10 @@ const chestList = document.getElementById("chest-list");
 
 // ========== INIT ==========
 function init() {
+  // Ensure every space has mortgage field
+  board.forEach(s => {
+    if (s.mortgage === undefined) s.mortgage = Math.floor((s.price || 0) / 2);
+  });
   loadFromLocalStorage();
   renderPlayerSetup();
   renderBoard(boardPreview, true);
@@ -51,10 +57,10 @@ function bindEvents() {
 function renderPlayerSetup() {
   if (players.length === 0) {
     players = [
-      { name: "Player 1", type: "human", color: PLAYER_COLORS[0], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [] },
-      { name: "Player 2", type: "ai", color: PLAYER_COLORS[1], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [] },
-      { name: "Player 3", type: "human", color: PLAYER_COLORS[2], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [] },
-      { name: "Player 4", type: "ai", color: PLAYER_COLORS[3], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [] }
+      { name: "Player 1", type: "human", color: PLAYER_COLORS[0], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {} },
+      { name: "Player 2", type: "ai", color: PLAYER_COLORS[1], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {} },
+      { name: "Player 3", type: "human", color: PLAYER_COLORS[2], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {} },
+      { name: "Player 4", type: "ai", color: PLAYER_COLORS[3], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {} }
     ];
   }
   playerSetup.innerHTML = "";
@@ -105,7 +111,8 @@ function addPlayerRow() {
     position: 0,
     inJail: false,
     jailTurns: 0,
-    properties: []
+    properties: [],
+    houses: {}
   });
   renderPlayerSetup();
   if (players.length >= 6) document.getElementById("add-player-btn").disabled = true;
@@ -114,12 +121,10 @@ function addPlayerRow() {
 // ========== BOARD RENDER ==========
 function renderBoard(container, editable = false) {
   container.innerHTML = "";
-  // Create 11×11 grid cells; only the perimeter is used
   for (let r = 0; r < 11; r++) {
     for (let c = 0; c < 11; c++) {
       const cell = document.createElement("div");
       cell.className = "space";
-      // Find which board index lives here
       let space = null;
       for (let i = 0; i < 40; i++) {
         const pos = getGridPos(i);
@@ -129,7 +134,6 @@ function renderBoard(container, editable = false) {
         }
       }
       if (!space) {
-        // center area
         cell.style.background = "#0f172a";
         cell.style.border = "none";
         if (r === 5 && c === 5) {
@@ -178,6 +182,17 @@ function openSpaceEditor(id) {
   document.getElementById("edit-type").value = s.type;
   document.getElementById("edit-price").value = s.price;
   document.getElementById("edit-rent").value = s.rent;
+
+  // Add mortgage field if not present in HTML yet
+  let mortInput = document.getElementById("edit-mortgage");
+  if (!mortInput) {
+    const label = document.createElement("label");
+    label.innerHTML = `Mortgage Value <input type="number" id="edit-mortgage" min="0" />`;
+    document.getElementById("edit-rent").parentElement.after(label);
+    mortInput = document.getElementById("edit-mortgage");
+  }
+  mortInput.value = s.mortgage || Math.floor((s.price || 0) / 2);
+
   document.getElementById("edit-color").value = s.color || "";
   spaceEditor.classList.remove("hidden");
 }
@@ -189,6 +204,7 @@ function saveSpace() {
   s.type = document.getElementById("edit-type").value;
   s.price = parseInt(document.getElementById("edit-price").value) || 0;
   s.rent = parseInt(document.getElementById("edit-rent").value) || 0;
+  s.mortgage = parseInt(document.getElementById("edit-mortgage")?.value) || Math.floor(s.price / 2);
   s.color = document.getElementById("edit-color").value;
   spaceEditor.classList.add("hidden");
   editingSpaceId = null;
@@ -239,7 +255,6 @@ function addCard(type) {
 
 // ========== GAME ==========
 function startGame() {
-  // sync player names/types
   playerSetup.querySelectorAll(".player-name").forEach(inp => {
     players[+inp.dataset.idx].name = inp.value || `Player ${+inp.dataset.idx + 1}`;
   });
@@ -252,14 +267,17 @@ function startGame() {
     return;
   }
 
-  // reset player state
   players.forEach(p => {
     p.money = 1500;
     p.position = 0;
     p.inJail = false;
     p.jailTurns = 0;
     p.properties = [];
+    p.houses = {}; // { spaceId: number of houses (5 = hotel) }
   });
+
+  // Add mortgaged flag to board spaces
+  board.forEach(s => { s.mortgaged = false; });
 
   currentPlayerIndex = 0;
   doublesCount = 0;
@@ -272,7 +290,6 @@ function startGame() {
   updateUI();
   saveToLocalStorage();
 
-  // if first player is AI, auto play
   setTimeout(() => maybeAITurn(), 600);
 }
 
@@ -291,7 +308,6 @@ function updateUI() {
   document.getElementById("current-player-name").style.color = p.color;
   document.getElementById("current-player-money").textContent = `$${p.money}`;
 
-  // players list
   const list = document.getElementById("players-list");
   list.innerHTML = "";
   players.forEach((pl, i) => {
@@ -301,13 +317,13 @@ function updateUI() {
       <div class="dot" style="background:${pl.color}"></div>
       <div class="info">
         <div class="name">${pl.name}${pl.type === "ai" ? " 🤖" : ""}</div>
-        <div class="money">$${pl.money} • pos ${pl.position}</div>
+        <div class="money">$${pl.money} • ${pl.properties.length} props</div>
       </div>
     `;
     list.appendChild(card);
   });
 
-  // tokens on board
+  // tokens
   document.querySelectorAll(".tokens").forEach(t => (t.innerHTML = ""));
   players.forEach(pl => {
     const container = gameBoard.querySelector(`.tokens[data-space="${pl.position}"]`);
@@ -321,9 +337,39 @@ function updateUI() {
 
   document.getElementById("roll-btn").disabled = !canRoll || p.type === "ai";
   document.getElementById("end-turn-btn").disabled = canRoll;
-  document.getElementById("action-area").innerHTML = "";
+
+  // Show property management for human players
+  renderPropertyPanel(p);
 }
 
+function renderPropertyPanel(p) {
+  const area = document.getElementById("action-area");
+  if (p.type === "ai" || p.properties.length === 0) {
+    if (!area.querySelector(".buy-section")) area.innerHTML = "";
+    return;
+  }
+
+  let html = `<div class="prop-panel"><strong>Your Properties</strong><br>`;
+  p.properties.forEach(id => {
+    const s = board[id];
+    const houses = p.houses[id] || 0;
+    const houseText = houses === 5 ? "Hotel" : (houses > 0 ? `${houses} house(s)` : "Empty");
+    html += `
+      <div style="margin:6px 0;padding:6px;background:#0f172a;border-radius:6px;font-size:0.85rem">
+        ${s.name} ${s.mortgaged ? "(Mortgaged)" : ""} – ${houseText}<br>
+        ${!s.mortgaged ? `
+          <button class="btn secondary" style="font-size:0.75rem;padding:2px 6px" onclick="buildHouse(${id})">+ House</button>
+          <button class="btn secondary" style="font-size:0.75rem;padding:2px 6px" onclick="mortgageProp(${id})">Mortgage</button>
+        ` : `
+          <button class="btn secondary" style="font-size:0.75rem;padding:2px 6px" onclick="unmortgageProp(${id})">Unmortgage</button>
+        `}
+      </div>`;
+  });
+  html += `</div>`;
+  area.innerHTML = html;
+}
+
+// ========== DICE & MOVEMENT ==========
 function rollDice() {
   if (!canRoll) return;
   const p = players[currentPlayerIndex];
@@ -331,14 +377,15 @@ function rollDice() {
 
   const d1 = 1 + Math.floor(Math.random() * 6);
   const d2 = 1 + Math.floor(Math.random() * 6);
+  lastDiceTotal = d1 + d2;
   document.getElementById("dice-display").textContent = `🎲 ${d1}  🎲 ${d2}`;
-
   handleDiceResult(d1, d2);
 }
 
 function handleDiceResult(d1, d2) {
   const p = players[currentPlayerIndex];
   const total = d1 + d2;
+  lastDiceTotal = total;
   const isDoubles = d1 === d2;
 
   if (p.inJail) {
@@ -401,9 +448,7 @@ function resolveSpace() {
   const p = players[currentPlayerIndex];
   const space = board[p.position];
 
-  if (space.type === "go") {
-    // already handled passing
-  } else if (space.type === "tax") {
+  if (space.type === "tax") {
     p.money -= space.price;
     showModal("Tax", `${p.name} paid $${space.price} tax.`);
   } else if (space.type === "chance") {
@@ -419,7 +464,6 @@ function resolveSpace() {
   }
 
   updateUI();
-  // if AI and still can act, continue
   setTimeout(() => maybeAITurn(), 700);
 }
 
@@ -428,56 +472,142 @@ function handlePropertyLanding(space) {
   const owner = players.find(pl => pl.properties.includes(space.id));
 
   if (!owner) {
-    // can buy?
+    // Unowned – offer to buy
     if (p.money >= space.price) {
       if (p.type === "ai") {
-        // simple AI: buy if money > price * 1.5 or random
-        if (p.money > space.price * 1.8 || Math.random() > 0.4) {
+        if (p.money > space.price * 1.6 || Math.random() > 0.35) {
           buyProperty(space);
         } else {
-          document.getElementById("action-area").innerHTML = `<p>${p.name} (AI) declined to buy ${space.name}.</p>`;
+          document.getElementById("action-area").innerHTML = `<p>${p.name} (AI) declined ${space.name}.</p>`;
         }
       } else {
         document.getElementById("action-area").innerHTML = `
-          <p>Unowned: <strong>${space.name}</strong> – $${space.price}</p>
-          <button class="btn primary" id="buy-btn">Buy</button>
-          <button class="btn secondary" id="decline-btn">Decline</button>
+          <div class="buy-section">
+            <p><strong>${space.name}</strong> is available for <strong>$${space.price}</strong></p>
+            <button class="btn primary" onclick="buyPropertyById(${space.id})">Buy</button>
+            <button class="btn secondary" onclick="declineBuy()">Decline</button>
+          </div>
         `;
-        document.getElementById("buy-btn").onclick = () => buyProperty(space);
-        document.getElementById("decline-btn").onclick = () => {
-          document.getElementById("action-area").innerHTML = `<p>Declined ${space.name}.</p>`;
-        };
       }
     } else {
-      document.getElementById("action-area").innerHTML = `<p>Cannot afford ${space.name} ($${space.price}).</p>`;
+      document.getElementById("action-area").innerHTML = `<p>You cannot afford ${space.name} ($${space.price}).</p>`;
     }
   } else if (owner !== p) {
-    // pay rent
+    // Pay rent
+    if (space.mortgaged) {
+      document.getElementById("action-area").innerHTML = `<p>${space.name} is mortgaged – no rent.</p>`;
+      return;
+    }
     let rent = space.rent;
+    const houses = owner.houses[space.id] || 0;
+
     if (space.type === "railroad") {
       const ownedRails = owner.properties.filter(id => board[id].type === "railroad").length;
       rent = 25 * Math.pow(2, ownedRails - 1);
     } else if (space.type === "utility") {
       const ownedUtils = owner.properties.filter(id => board[id].type === "utility").length;
-      const diceTotal = 7; // approximate; real game uses last roll
-      rent = ownedUtils === 1 ? diceTotal * 4 : diceTotal * 10;
+      rent = ownedUtils === 1 ? lastDiceTotal * 4 : lastDiceTotal * 10;
+    } else if (houses > 0) {
+      // Simple house rent multiplier
+      if (houses === 1) rent *= 5;
+      else if (houses === 2) rent *= 15;
+      else if (houses === 3) rent *= 45;
+      else if (houses === 4) rent *= 80;
+      else if (houses === 5) rent *= 125; // hotel
+    } else {
+      // Double rent if owner has full color set
+      if (ownsFullSet(owner, space.color)) rent *= 2;
     }
+
     p.money -= rent;
     owner.money += rent;
-    showModal("Rent Paid", `${p.name} paid $${rent} rent to ${owner.name} for ${space.name}.`);
+    showModal("Rent Paid", `${p.name} paid $${rent} to ${owner.name} for ${space.name}.`);
   } else {
     document.getElementById("action-area").innerHTML = `<p>You own ${space.name}.</p>`;
   }
 }
 
+function buyPropertyById(id) {
+  buyProperty(board[id]);
+}
+
 function buyProperty(space) {
   const p = players[currentPlayerIndex];
+  if (p.money < space.price) return;
   p.money -= space.price;
   p.properties.push(space.id);
-  document.getElementById("action-area").innerHTML = `<p>${p.name} bought <strong>${space.name}</strong> for $${space.price}.</p>`;
+  document.getElementById("action-area").innerHTML = `<p>You bought <strong>${space.name}</strong> for $${space.price}!</p>`;
   updateUI();
 }
 
+function declineBuy() {
+  document.getElementById("action-area").innerHTML = `<p>Declined to buy.</p>`;
+}
+
+// ========== HOUSES & MORTGAGE ==========
+function ownsFullSet(player, color) {
+  if (!color) return false;
+  const colorSpaces = board.filter(s => s.color === color).map(s => s.id);
+  return colorSpaces.every(id => player.properties.includes(id));
+}
+
+function buildHouse(spaceId) {
+  const p = players[currentPlayerIndex];
+  const space = board[spaceId];
+  if (!ownsFullSet(p, space.color)) {
+    showModal("Cannot Build", "You need the full color set to build houses.");
+    return;
+  }
+  if (space.mortgaged) {
+    showModal("Cannot Build", "Property is mortgaged.");
+    return;
+  }
+  const current = p.houses[spaceId] || 0;
+  if (current >= 5) {
+    showModal("Max Built", "Already has a hotel.");
+    return;
+  }
+  const cost = HOUSE_COST[space.color] || 100;
+  if (p.money < cost) {
+    showModal("Not enough money", `Need $${cost} to build.`);
+    return;
+  }
+  p.money -= cost;
+  p.houses[spaceId] = current + 1;
+  const label = p.houses[spaceId] === 5 ? "Hotel" : `${p.houses[spaceId]} house(s)`;
+  showModal("Built!", `Built on ${space.name}. Now: ${label}`);
+  updateUI();
+}
+
+function mortgageProp(spaceId) {
+  const p = players[currentPlayerIndex];
+  const space = board[spaceId];
+  if ((p.houses[spaceId] || 0) > 0) {
+    showModal("Cannot Mortgage", "Sell houses first.");
+    return;
+  }
+  if (space.mortgaged) return;
+  space.mortgaged = true;
+  p.money += space.mortgage || Math.floor(space.price / 2);
+  showModal("Mortgaged", `${space.name} mortgaged for $${space.mortgage}.`);
+  updateUI();
+}
+
+function unmortgageProp(spaceId) {
+  const p = players[currentPlayerIndex];
+  const space = board[spaceId];
+  const cost = Math.floor((space.mortgage || space.price / 2) * 1.1); // 10% interest
+  if (p.money < cost) {
+    showModal("Not enough money", `Need $${cost} to unmortgage.`);
+    return;
+  }
+  p.money -= cost;
+  space.mortgaged = false;
+  showModal("Unmortgaged", `${space.name} is no longer mortgaged.`);
+  updateUI();
+}
+
+// ========== CARDS ==========
 function drawCard(type) {
   const deck = type === "chance" ? chanceCards : chestCards;
   if (deck.length === 0) return;
@@ -495,18 +625,15 @@ function drawCard(type) {
     msg += "\n\nSent to Jail.";
   }
   if (card.moveTo !== undefined) {
-    if (card.moveTo < p.position) p.money += 200; // passed GO
+    if (card.moveTo < p.position) p.money += 200;
     p.position = card.moveTo;
     msg += `\n\nMoved to ${board[card.moveTo].name}.`;
   }
   if (card.moveRel) {
     let newPos = p.position + card.moveRel;
     if (newPos < 0) newPos += 40;
+    if (newPos >= 40) newPos -= 40;
     p.position = newPos;
-  }
-  if (card.getOutOfJail) {
-    // simplified: just note it
-    msg += "\n\n(You may keep this card – feature simplified.)";
   }
 
   showModal(type === "chance" ? "Chance" : "Community Chest", msg);
@@ -525,26 +652,24 @@ function maybeAITurn() {
   const p = players[currentPlayerIndex];
   if (!gameStarted || p.type !== "ai" || !canRoll) return;
 
-  // AI rolls
   setTimeout(() => {
     const d1 = 1 + Math.floor(Math.random() * 6);
     const d2 = 1 + Math.floor(Math.random() * 6);
+    lastDiceTotal = d1 + d2;
     document.getElementById("dice-display").textContent = `🎲 ${d1}  🎲 ${d2}`;
     handleDiceResult(d1, d2);
 
-    // after resolving, if no more rolls needed, end turn after short delay
     setTimeout(() => {
       if (!canRoll) {
         endTurn();
       } else {
-        // doubles – roll again
         maybeAITurn();
       }
     }, 1800);
   }, 800);
 }
 
-// ========== MODAL ==========
+// ========== MODAL & STORAGE ==========
 function showModal(title, body) {
   document.getElementById("modal-title").textContent = title;
   document.getElementById("modal-body").textContent = body;
@@ -555,13 +680,11 @@ function hideModal() {
   document.getElementById("modal").classList.add("hidden");
 }
 
-// ========== STORAGE ==========
 function saveToLocalStorage() {
   try {
     localStorage.setItem("customMonopoly", JSON.stringify({
-      board, chanceCards, chestCards, players: players.map(p => ({
-        name: p.name, type: p.type, color: p.color
-      }))
+      board, chanceCards, chestCards,
+      players: players.map(p => ({ name: p.name, type: p.type, color: p.color }))
     }));
   } catch (e) {}
 }
@@ -583,7 +706,8 @@ function loadFromLocalStorage() {
         position: 0,
         inJail: false,
         jailTurns: 0,
-        properties: []
+        properties: [],
+        houses: {}
       }));
     }
   } catch (e) {}
@@ -598,6 +722,13 @@ function resetDefaults() {
   renderCardsEditor();
   saveToLocalStorage();
 }
+
+// Make some functions global for onclick
+window.buyPropertyById = buyPropertyById;
+window.declineBuy = declineBuy;
+window.buildHouse = buildHouse;
+window.mortgageProp = mortgageProp;
+window.unmortgageProp = unmortgageProp;
 
 // ========== START ==========
 init();
