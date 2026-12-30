@@ -310,18 +310,28 @@ function updateUI() {
 
   const list = document.getElementById("players-list");
   list.innerHTML = "";
-  players.forEach((pl, i) => {
-    const card = document.createElement("div");
-    card.className = "player-card" + (i === currentPlayerIndex ? " active" : "");
-    card.innerHTML = `
-      <div class="dot" style="background:${pl.color}"></div>
-      <div class="info">
-        <div class="name">${pl.name}${pl.type === "ai" ? " 🤖" : ""}</div>
-        <div class="money">$${pl.money} • ${pl.properties.length} props</div>
-      </div>
-    `;
-    list.appendChild(card);
-  });
+ players.forEach((pl, i) => {
+  const card = document.createElement("div");
+  card.className = "player-card" + (i === currentPlayerIndex ? " active" : "");
+  
+  let propList = "";
+  if (pl.properties.length > 0) {
+    propList = pl.properties.map(id => {
+      const s = board[id];
+      return `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${s.color || '#64748b'};margin-right:3px"></span>`;
+    }).join("");
+  }
+  
+  card.innerHTML = `
+    <div class="dot" style="background:${pl.color}"></div>
+    <div class="info">
+      <div class="name">${pl.name}${pl.type === "ai" ? " 🤖" : ""}${pl.isBankrupt ? " 💀" : ""}</div>
+      <div class="money">$${pl.money}</div>
+      <div style="margin-top:3px">${propList}</div>
+    </div>
+  `;
+  list.appendChild(card);
+});
 
   // tokens
   document.querySelectorAll(".tokens").forEach(t => (t.innerHTML = ""));
