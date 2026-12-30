@@ -349,20 +349,51 @@ function updateUI() {
   document.getElementById("end-turn-btn").disabled = canRoll;
 
   // Property panel + Trade button
-  renderPropertyPanel(p);
+ function renderPropertyPanel(p) {
+  const area = document.getElementById("action-area");
 
-  // Add Trade button if human and has finished rolling (or can still act)
-  let tradeBtn = document.getElementById("trade-btn");
-  if (!tradeBtn) {
-    tradeBtn = document.createElement("button");
-    tradeBtn.id = "trade-btn";
-    tradeBtn.className = "btn secondary";
-    tradeBtn.textContent = "Propose Trade";
-    tradeBtn.style.marginTop = "0.5rem";
-    document.querySelector(".game-controls").prepend(tradeBtn);
-    tradeBtn.addEventListener("click", openTradeModal);
+  // Don't overwrite Buy / Decline buttons
+  if (area.querySelector(".buy-section")) {
+    return;
   }
-  tradeBtn.style.display = (p.type === "human") ? "block" : "none";
+
+  if (p.type === "ai") {
+    area.innerHTML = "";
+    return;
+  }
+
+  if (p.properties.length === 0) {
+    area.innerHTML = `<p style="color:#94a3b8;font-size:0.9rem">You own no properties yet.</p>`;
+    return;
+  }
+
+  let html = `<div class="prop-panel"><strong>Your Properties</strong><br>`;
+
+  p.properties.forEach(id => {
+    const s = board[id];
+    const houses = p.houses[id] || 0;
+    const houseText = houses === 5 ? "🏨 Hotel" : (houses > 0 ? `🏠 ${houses}` : "Empty");
+
+    html += `
+      <div style="margin:8px 0;padding:8px;background:#0f172a;border-radius:8px;font-size:0.85rem;border-left:4px solid ${s.color || '#64748b'}">
+        <strong>${s.name}</strong> ${s.mortgaged ? "<span style='color:#f87171'>(Mortgaged)</span>" : ""}<br>
+        <span style="color:#94a3b8">${houseText}</span><br>
+        <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">
+          ${!s.mortgaged ? `
+            ${s.type === "property" && ownsFullSet(p, s.color) ? `
+              <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="buildHouse(${id})">+ House</button>
+              ${houses > 0 ? `<button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="sellHouse(${id})">- House</button>` : ""}
+            ` : ""}
+            <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="mortgageProp(${id})">Mortgage</button>
+          ` : `
+            <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="unmortgageProp(${id})">Unmortgage</button>
+          `}
+        </div>
+      </div>`;
+  });
+
+  html += `</div>`;
+  area.innerHTML = html;
 }
 //split
 function renderPropertyPanel(p) {
@@ -496,27 +527,32 @@ function handlePropertyLanding(space) {
   const owner = players.find(pl => pl.properties.includes(space.id));
 
   if (!owner) {
-    // Unowned – offer to buy
-    if (p.money >= space.price) {
-      if (p.type === "ai") {
-        if (p.money > space.price * 1.6 || Math.random() > 0.35) {
-          buyProperty(space);
-        } else {
-          document.getElementById("action-area").innerHTML = `<p>${p.name} (AI) declined ${space.name}.</p>`;
-        }
+  // Unowned
+  if (p.money >= space.price) {
+    if (p.type === "ai") {
+      if (p.money > space.price * 1.5 || Math.random() > 0.4) {
+        buyProperty(space);
       } else {
-        document.getElementById("action-area").innerHTML = `
-          <div class="buy-section">
-            <p><strong>${space.name}</strong> is available for <strong>$${space.price}</strong></p>
-            <button class="btn primary" onclick="buyPropertyById(${space.id})">Buy</button>
-            <button class="btn secondary" onclick="declineBuy()">Decline</button>
-          </div>
-        `;
+        document.getElementById("action-area").innerHTML = `<p>${p.name} (AI) declined ${space.name}.</p>`;
       }
     } else {
-      document.getElementById("action-area").innerHTML = `<p>You cannot afford ${space.name} ($${space.price}).</p>`;
+      document.getElementById("action-area").innerHTML = `
+        <div class="buy-section" style="padding:12px;background:#0f172a;border-radius:8px;border:1px solid #38bdf8">
+          <p style="margin-bottom:10px">
+            <strong>${space.name}</strong> is available<br>
+            Price: <strong style="color:#38bdf8">$${space.price}</strong>
+          </p>
+          <button class="btn primary" onclick="buyPropertyById(${space.id})">Buy for $${space.price}</button>
+          <button class="btn secondary" onclick="declineBuy()">Decline</button>
+        </div>
+      `;
     }
-  } else if (owner !== p) {
+  } else {
+    document.getElementById("action-area").innerHTML = `
+      <p style="color:#f87171">You cannot afford <strong>${space.name}</strong> ($${space.price}).</p>
+    `;
+  }
+}
     // Pay rent
     if (space.mortgaged) {
       document.getElementById("action-area").innerHTML = `<p>${space.name} is mortgaged – no rent.</p>`;
