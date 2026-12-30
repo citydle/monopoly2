@@ -367,31 +367,50 @@ function updateUI() {
 //split
 function renderPropertyPanel(p) {
   const area = document.getElementById("action-area");
-  if (p.type === "ai" || p.properties.length === 0) {
-    if (!area.querySelector(".buy-section")) area.innerHTML = "";
+
+  // VERY IMPORTANT: Never overwrite Buy buttons
+  if (area.querySelector(".buy-section")) {
+    return;
+  }
+
+  if (p.type === "ai") {
+    area.innerHTML = "";
+    return;
+  }
+
+  if (p.properties.length === 0) {
+    area.innerHTML = `<p style="color:#94a3b8;font-size:0.9rem">You own no properties yet.</p>`;
     return;
   }
 
   let html = `<div class="prop-panel"><strong>Your Properties</strong><br>`;
+
   p.properties.forEach(id => {
     const s = board[id];
     const houses = p.houses[id] || 0;
-    const houseText = houses === 5 ? "Hotel" : (houses > 0 ? `${houses} house(s)` : "Empty");
+    const houseText = houses === 5 ? "🏨 Hotel" : (houses > 0 ? `🏠 ${houses}` : "Empty");
+
     html += `
-      <div style="margin:6px 0;padding:6px;background:#0f172a;border-radius:6px;font-size:0.85rem">
-        ${s.name} ${s.mortgaged ? "(Mortgaged)" : ""} – ${houseText}<br>
-        ${!s.mortgaged ? `
-          <button class="btn secondary" style="font-size:0.75rem;padding:2px 6px" onclick="buildHouse(${id})">+ House</button>
-          <button class="btn secondary" style="font-size:0.75rem;padding:2px 6px" onclick="mortgageProp(${id})">Mortgage</button>
-        ` : `
-          <button class="btn secondary" style="font-size:0.75rem;padding:2px 6px" onclick="unmortgageProp(${id})">Unmortgage</button>
-        `}
+      <div style="margin:8px 0;padding:8px;background:#0f172a;border-radius:8px;font-size:0.85rem;border-left:4px solid ${s.color || '#64748b'}">
+        <strong>${s.name}</strong> ${s.mortgaged ? "<span style='color:#f87171'>(Mortgaged)</span>" : ""}<br>
+        <span style="color:#94a3b8">${houseText}</span><br>
+        <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">
+          ${!s.mortgaged ? `
+            ${s.type === "property" && ownsFullSet(p, s.color) ? `
+              <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="buildHouse(${id})">+ House</button>
+              ${houses > 0 ? `<button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="sellHouse(${id})">- House</button>` : ""}
+            ` : ""}
+            <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="mortgageProp(${id})">Mortgage</button>
+          ` : `
+            <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="unmortgageProp(${id})">Unmortgage</button>
+          `}
+        </div>
       </div>`;
   });
+
   html += `</div>`;
   area.innerHTML = html;
 }
-
 // ========== DICE & MOVEMENT ==========
 function rollDice() {
   if (!canRoll) return;
