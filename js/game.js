@@ -352,7 +352,7 @@ function updateUI() {
  function renderPropertyPanel(p) {
   const area = document.getElementById("action-area");
 
-  // Don't overwrite Buy / Decline buttons
+  // CRITICAL: Never overwrite Buy buttons
   if (area.querySelector(".buy-section")) {
     return;
   }
@@ -548,37 +548,33 @@ function handlePropertyLanding(space) {
   const owner = players.find(pl => pl.properties.includes(space.id));
 
   if (!owner) {
-  // Unowned
-  if (p.money >= space.price) {
-    if (p.type === "ai") {
-      if (p.money > space.price * 1.5 || Math.random() > 0.4) {
-        buyProperty(space);
+    // ===== UNOWNED =====
+    if (p.money >= space.price) {
+      if (p.type === "ai") {
+        // AI decision
+        if (p.money > space.price * 1.4 || Math.random() > 0.35) {
+          buyProperty(space);
+        } else {
+          document.getElementById("action-area").innerHTML = 
+            `<p>${p.name} (AI) declined ${space.name}.</p>`;
+        }
       } else {
-        document.getElementById("action-area").innerHTML = `<p>${p.name} (AI) declined ${space.name}.</p>`;
+        // HUMAN - force show buy buttons and protect them
+        showBuyButtons(space);
       }
     } else {
-      document.getElementById("action-area").innerHTML = `
-        <div class="buy-section" style="padding:12px;background:#0f172a;border-radius:8px;border:1px solid #38bdf8">
-          <p style="margin-bottom:10px">
-            <strong>${space.name}</strong> is available<br>
-            Price: <strong style="color:#38bdf8">$${space.price}</strong>
-          </p>
-          <button class="btn primary" onclick="buyPropertyById(${space.id})">Buy for $${space.price}</button>
-          <button class="btn secondary" onclick="declineBuy()">Decline</button>
-        </div>
-      `;
+      document.getElementById("action-area").innerHTML = 
+        `<p style="color:#f87171">You cannot afford <strong>${space.name}</strong> ($${space.price}).</p>`;
     }
-  } else {
-    document.getElementById("action-area").innerHTML = `
-      <p style="color:#f87171">You cannot afford <strong>${space.name}</strong> ($${space.price}).</p>
-    `;
-  }
-}
-    // Pay rent
+  } 
+  else if (owner !== p) {
+    // ===== PAY RENT =====
     if (space.mortgaged) {
-      document.getElementById("action-area").innerHTML = `<p>${space.name} is mortgaged – no rent.</p>`;
+      document.getElementById("action-area").innerHTML = 
+        `<p>${space.name} is mortgaged – no rent due.</p>`;
       return;
     }
+
     let rent = space.rent;
     const houses = owner.houses[space.id] || 0;
 
@@ -589,26 +585,48 @@ function handlePropertyLanding(space) {
       const ownedUtils = owner.properties.filter(id => board[id].type === "utility").length;
       rent = ownedUtils === 1 ? lastDiceTotal * 4 : lastDiceTotal * 10;
     } else if (houses > 0) {
-      // Simple house rent multiplier
       if (houses === 1) rent *= 5;
       else if (houses === 2) rent *= 15;
       else if (houses === 3) rent *= 45;
       else if (houses === 4) rent *= 80;
-      else if (houses === 5) rent *= 125; // hotel
+      else if (houses === 5) rent *= 125;
     } else {
-      // Double rent if owner has full color set
       if (ownsFullSet(owner, space.color)) rent *= 2;
     }
 
     p.money -= rent;
     owner.money += rent;
+
     if (checkBankruptcy(p)) return;
+
     showModal("Rent Paid", `${p.name} paid $${rent} to ${owner.name} for ${space.name}.`);
-  } else {
-    document.getElementById("action-area").innerHTML = `<p>You own ${space.name}.</p>`;
+  } 
+  else {
+    // Landed on own property
+    document.getElementById("action-area").innerHTML = 
+      `<p>You already own <strong>${space.name}</strong>.</p>`;
   }
 }
 
+function showBuyButtons(space) {
+  const area = document.getElementById("action-area");
+  
+  area.innerHTML = `
+    <div class="buy-section" style="padding:14px;background:#0f172a;border-radius:10px;border:2px solid #38bdf8;">
+      <p style="margin-bottom:12px;font-size:1rem">
+        <strong>${space.name}</strong> is available<br>
+        Price: <strong style="color:#38bdf8;font-size:1.2rem">$${space.price}</strong>
+      </p>
+      <button class="btn primary" style="margin-right:8px" onclick="buyPropertyById(${space.id})">
+        Buy for $${space.price}
+      </button>
+      <button class="btn secondary" onclick="declineBuy()">
+        Decline
+      </button>
+    </div>
+  `;
+}
+  
 function buyPropertyById(id) {
   buyProperty(board[id]);
 }
