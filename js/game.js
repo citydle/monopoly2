@@ -349,51 +349,20 @@ function updateUI() {
   document.getElementById("end-turn-btn").disabled = canRoll;
 
   // Property panel + Trade button
- function renderPropertyPanel(p) {
-  const area = document.getElementById("action-area");
+  renderPropertyPanel(p);
 
-  // CRITICAL: Never overwrite Buy buttons
-  if (area.querySelector(".buy-section")) {
-    return;
+  // Add Trade button if human and has finished rolling (or can still act)
+  let tradeBtn = document.getElementById("trade-btn");
+  if (!tradeBtn) {
+    tradeBtn = document.createElement("button");
+    tradeBtn.id = "trade-btn";
+    tradeBtn.className = "btn secondary";
+    tradeBtn.textContent = "Propose Trade";
+    tradeBtn.style.marginTop = "0.5rem";
+    document.querySelector(".game-controls").prepend(tradeBtn);
+    tradeBtn.addEventListener("click", openTradeModal);
   }
-
-  if (p.type === "ai") {
-    area.innerHTML = "";
-    return;
-  }
-
-  if (p.properties.length === 0) {
-    area.innerHTML = `<p style="color:#94a3b8;font-size:0.9rem">You own no properties yet.</p>`;
-    return;
-  }
-
-  let html = `<div class="prop-panel"><strong>Your Properties</strong><br>`;
-
-  p.properties.forEach(id => {
-    const s = board[id];
-    const houses = p.houses[id] || 0;
-    const houseText = houses === 5 ? "🏨 Hotel" : (houses > 0 ? `🏠 ${houses}` : "Empty");
-
-    html += `
-      <div style="margin:8px 0;padding:8px;background:#0f172a;border-radius:8px;font-size:0.85rem;border-left:4px solid ${s.color || '#64748b'}">
-        <strong>${s.name}</strong> ${s.mortgaged ? "<span style='color:#f87171'>(Mortgaged)</span>" : ""}<br>
-        <span style="color:#94a3b8">${houseText}</span><br>
-        <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">
-          ${!s.mortgaged ? `
-            ${s.type === "property" && ownsFullSet(p, s.color) ? `
-              <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="buildHouse(${id})">+ House</button>
-              ${houses > 0 ? `<button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="sellHouse(${id})">- House</button>` : ""}
-            ` : ""}
-            <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="mortgageProp(${id})">Mortgage</button>
-          ` : `
-            <button class="btn secondary" style="font-size:0.75rem;padding:3px 8px" onclick="unmortgageProp(${id})">Unmortgage</button>
-          `}
-        </div>
-      </div>`;
-  });
-
-  html += `</div>`;
-  area.innerHTML = html;
+  tradeBtn.style.display = (p.type === "human") ? "block" : "none";
 }
 //split
 function renderPropertyPanel(p) {
@@ -447,7 +416,7 @@ function handleDiceResult(d1, d2) {
       p.inJail = false;
       p.jailTurns = 0;
       showModal("Out of Jail!", `${p.name} rolled doubles and is free!`);
-      movePlayer(total, isDoubles);
+      movePlayer(total);
     } else {
       p.jailTurns++;
       if (p.jailTurns >= 3) {
@@ -455,7 +424,7 @@ function handleDiceResult(d1, d2) {
         p.inJail = false;
         p.jailTurns = 0;
         showModal("Paid to leave Jail", `${p.name} paid $50 after 3 turns.`);
-        movePlayer(total, false);
+        movePlayer(total);
       } else {
         showModal("Still in Jail", `${p.name} did not roll doubles. (${p.jailTurns}/3)`);
         canRoll = false;
@@ -478,40 +447,33 @@ function handleDiceResult(d1, d2) {
     } else {
       doublesCount = 0;
     }
-    movePlayer(total, isDoubles);
+    movePlayer(total);
   }
+
+  canRoll = isDoubles && !p.inJail;
+  updateUI();
 }
-  //double-roll moves (might be false)
-function movePlayer(steps, willRollAgain = false) {
+
+function movePlayer(steps) {
   const p = players[currentPlayerIndex];
   let newPos = p.position + steps;
-
   if (newPos >= 40) {
     newPos -= 40;
     p.money += 200;
     showModal("Passed GO", `${p.name} collected $200.`);
   }
-
   p.position = newPos;
   updateUI();
-
-  // Resolve the space first, then decide if player can roll again
-  setTimeout(() => {
-    resolveSpace(willRollAgain);
-  }, 450);
+  setTimeout(() => resolveSpace(), 400);
 }
 
-function resolveSpace(willRollAgain = false) {
+function resolveSpace() {
   const p = players[currentPlayerIndex];
   const space = board[p.position];
 
   if (space.type === "tax") {
     p.money -= space.price;
-    if (checkBankruptcy(p)) {
-      canRoll = false;
-      updateUI();
-      return;
-    }
+    if (checkBankruptcy(p)) return;
     showModal("Tax", `${p.name} paid $${space.price} tax.`);
   } else if (space.type === "chance") {
     drawCard("chance");
@@ -520,27 +482,13 @@ function resolveSpace(willRollAgain = false) {
   } else if (space.type === "corner" && space.name.toLowerCase().includes("go to")) {
     p.position = 10;
     p.inJail = true;
-    willRollAgain = false; // going to jail cancels extra roll
     showModal("Go to Jail", `${p.name} is sent to Jail.`);
   } else if (space.type === "property" || space.type === "railroad" || space.type === "utility") {
     handlePropertyLanding(space);
   }
 
-  // Important: only allow rolling again AFTER the space action is shown
-  canRoll = willRollAgain && !p.inJail;
   updateUI();
-
-  // AI continues only if it still has doubles
-  if (p.type === "ai") {
-    setTimeout(() => {
-      if (canRoll) {
-        maybeAITurn();
-      } else {
-        // AI finished its doubles → end turn
-        setTimeout(() => endTurn(), 900);
-      }
-    }, 900);
-  }
+  setTimeout(() => maybeAITurn(), 700);
 }
 
 function handlePropertyLanding(space) {
@@ -548,33 +496,32 @@ function handlePropertyLanding(space) {
   const owner = players.find(pl => pl.properties.includes(space.id));
 
   if (!owner) {
-    // ===== UNOWNED =====
+    // Unowned – offer to buy
     if (p.money >= space.price) {
       if (p.type === "ai") {
-        // AI decision
-        if (p.money > space.price * 1.4 || Math.random() > 0.35) {
+        if (p.money > space.price * 1.6 || Math.random() > 0.35) {
           buyProperty(space);
         } else {
-          document.getElementById("action-area").innerHTML = 
-            `<p>${p.name} (AI) declined ${space.name}.</p>`;
+          document.getElementById("action-area").innerHTML = `<p>${p.name} (AI) declined ${space.name}.</p>`;
         }
       } else {
-        // HUMAN - force show buy buttons and protect them
-        showBuyButtons(space);
+        document.getElementById("action-area").innerHTML = `
+          <div class="buy-section">
+            <p><strong>${space.name}</strong> is available for <strong>$${space.price}</strong></p>
+            <button class="btn primary" onclick="buyPropertyById(${space.id})">Buy</button>
+            <button class="btn secondary" onclick="declineBuy()">Decline</button>
+          </div>
+        `;
       }
     } else {
-      document.getElementById("action-area").innerHTML = 
-        `<p style="color:#f87171">You cannot afford <strong>${space.name}</strong> ($${space.price}).</p>`;
+      document.getElementById("action-area").innerHTML = `<p>You cannot afford ${space.name} ($${space.price}).</p>`;
     }
-  } 
-  else if (owner !== p) {
-    // ===== PAY RENT =====
+  } else if (owner !== p) {
+    // Pay rent
     if (space.mortgaged) {
-      document.getElementById("action-area").innerHTML = 
-        `<p>${space.name} is mortgaged – no rent due.</p>`;
+      document.getElementById("action-area").innerHTML = `<p>${space.name} is mortgaged – no rent.</p>`;
       return;
     }
-
     let rent = space.rent;
     const houses = owner.houses[space.id] || 0;
 
@@ -585,48 +532,26 @@ function handlePropertyLanding(space) {
       const ownedUtils = owner.properties.filter(id => board[id].type === "utility").length;
       rent = ownedUtils === 1 ? lastDiceTotal * 4 : lastDiceTotal * 10;
     } else if (houses > 0) {
+      // Simple house rent multiplier
       if (houses === 1) rent *= 5;
       else if (houses === 2) rent *= 15;
       else if (houses === 3) rent *= 45;
       else if (houses === 4) rent *= 80;
-      else if (houses === 5) rent *= 125;
+      else if (houses === 5) rent *= 125; // hotel
     } else {
+      // Double rent if owner has full color set
       if (ownsFullSet(owner, space.color)) rent *= 2;
     }
 
     p.money -= rent;
     owner.money += rent;
-
     if (checkBankruptcy(p)) return;
-
     showModal("Rent Paid", `${p.name} paid $${rent} to ${owner.name} for ${space.name}.`);
-  } 
-  else {
-    // Landed on own property
-    document.getElementById("action-area").innerHTML = 
-      `<p>You already own <strong>${space.name}</strong>.</p>`;
+  } else {
+    document.getElementById("action-area").innerHTML = `<p>You own ${space.name}.</p>`;
   }
 }
 
-function showBuyButtons(space) {
-  const area = document.getElementById("action-area");
-  
-  area.innerHTML = `
-    <div class="buy-section" style="padding:14px;background:#0f172a;border-radius:10px;border:2px solid #38bdf8;">
-      <p style="margin-bottom:12px;font-size:1rem">
-        <strong>${space.name}</strong> is available<br>
-        Price: <strong style="color:#38bdf8;font-size:1.2rem">$${space.price}</strong>
-      </p>
-      <button class="btn primary" style="margin-right:8px" onclick="buyPropertyById(${space.id})">
-        Buy for $${space.price}
-      </button>
-      <button class="btn secondary" onclick="declineBuy()">
-        Decline
-      </button>
-    </div>
-  `;
-}
-  
 function buyPropertyById(id) {
   buyProperty(board[id]);
 }
