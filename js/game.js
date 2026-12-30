@@ -447,7 +447,7 @@ function handleDiceResult(d1, d2) {
       p.inJail = false;
       p.jailTurns = 0;
       showModal("Out of Jail!", `${p.name} rolled doubles and is free!`);
-      movePlayer(total);
+      movePlayer(total, isDoubles);
     } else {
       p.jailTurns++;
       if (p.jailTurns >= 3) {
@@ -455,7 +455,7 @@ function handleDiceResult(d1, d2) {
         p.inJail = false;
         p.jailTurns = 0;
         showModal("Paid to leave Jail", `${p.name} paid $50 after 3 turns.`);
-        movePlayer(total);
+        movePlayer(total, false);
       } else {
         showModal("Still in Jail", `${p.name} did not roll doubles. (${p.jailTurns}/3)`);
         canRoll = false;
@@ -478,33 +478,40 @@ function handleDiceResult(d1, d2) {
     } else {
       doublesCount = 0;
     }
-    movePlayer(total);
+    movePlayer(total, isDoubles);
   }
-
-  canRoll = isDoubles && !p.inJail;
-  updateUI();
 }
-
-function movePlayer(steps) {
+  //double-roll moves (might be false)
+function movePlayer(steps, willRollAgain = false) {
   const p = players[currentPlayerIndex];
   let newPos = p.position + steps;
+
   if (newPos >= 40) {
     newPos -= 40;
     p.money += 200;
     showModal("Passed GO", `${p.name} collected $200.`);
   }
+
   p.position = newPos;
   updateUI();
-  setTimeout(() => resolveSpace(), 400);
+
+  // Resolve the space first, then decide if player can roll again
+  setTimeout(() => {
+    resolveSpace(willRollAgain);
+  }, 450);
 }
 
-function resolveSpace() {
+function resolveSpace(willRollAgain = false) {
   const p = players[currentPlayerIndex];
   const space = board[p.position];
 
   if (space.type === "tax") {
     p.money -= space.price;
-    if (checkBankruptcy(p)) return;
+    if (checkBankruptcy(p)) {
+      canRoll = false;
+      updateUI();
+      return;
+    }
     showModal("Tax", `${p.name} paid $${space.price} tax.`);
   } else if (space.type === "chance") {
     drawCard("chance");
@@ -513,13 +520,27 @@ function resolveSpace() {
   } else if (space.type === "corner" && space.name.toLowerCase().includes("go to")) {
     p.position = 10;
     p.inJail = true;
+    willRollAgain = false; // going to jail cancels extra roll
     showModal("Go to Jail", `${p.name} is sent to Jail.`);
   } else if (space.type === "property" || space.type === "railroad" || space.type === "utility") {
     handlePropertyLanding(space);
   }
 
+  // Important: only allow rolling again AFTER the space action is shown
+  canRoll = willRollAgain && !p.inJail;
   updateUI();
-  setTimeout(() => maybeAITurn(), 700);
+
+  // AI continues only if it still has doubles
+  if (p.type === "ai") {
+    setTimeout(() => {
+      if (canRoll) {
+        maybeAITurn();
+      } else {
+        // AI finished its doubles → end turn
+        setTimeout(() => endTurn(), 900);
+      }
+    }, 900);
+  }
 }
 
 function handlePropertyLanding(space) {
