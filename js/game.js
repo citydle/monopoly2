@@ -338,10 +338,23 @@ function updateUI() {
   document.getElementById("roll-btn").disabled = !canRoll || p.type === "ai";
   document.getElementById("end-turn-btn").disabled = canRoll;
 
-  // Show property management for human players
+  // Property panel + Trade button
   renderPropertyPanel(p);
-}
 
+  // Add Trade button if human and has finished rolling (or can still act)
+  let tradeBtn = document.getElementById("trade-btn");
+  if (!tradeBtn) {
+    tradeBtn = document.createElement("button");
+    tradeBtn.id = "trade-btn";
+    tradeBtn.className = "btn secondary";
+    tradeBtn.textContent = "Propose Trade";
+    tradeBtn.style.marginTop = "0.5rem";
+    document.querySelector(".game-controls").prepend(tradeBtn);
+    tradeBtn.addEventListener("click", openTradeModal);
+  }
+  tradeBtn.style.display = (p.type === "human") ? "block" : "none";
+}
+//split
 function renderPropertyPanel(p) {
   const area = document.getElementById("action-area");
   if (p.type === "ai" || p.properties.length === 0) {
