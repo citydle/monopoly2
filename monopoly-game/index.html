@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Custom Monopoly</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- SETUP SCREEN -->
+    <div id="setup-screen" class="screen">
+      <h1>Custom Monopoly</h1>
+      <p class="subtitle">11×11 classic board • Editable locations • Custom cards • AI players</p>
+
+      <section class="setup-section">
+        <h2>1. Players (4–6)</h2>
+        <div id="player-setup"></div>
+        <button id="add-player-btn" class="btn secondary">+ Add Player</button>
+      </section>
+
+      <section class="setup-section">
+        <h2>2. Board Locations</h2>
+        <p class="hint">Click any space on the board preview to edit its name, price, and rent.</p>
+        <div id="board-preview" class="board"></div>
+        <div id="space-editor" class="editor-panel hidden">
+          <h3 id="editor-title">Edit Space</h3>
+          <label>Name <input type="text" id="edit-name" /></label>
+          <label>Type
+            <select id="edit-type">
+              <option value="property">Property</option>
+              <option value="railroad">Station / Railroad</option>
+              <option value="utility">Company / Utility</option>
+              <option value="tax">Tax</option>
+              <option value="chance">Chance</option>
+              <option value="chest">Community Chest</option>
+              <option value="corner">Corner</option>
+              <option value="go">GO</option>
+            </select>
+          </label>
+          <label>Price / Cost <input type="number" id="edit-price" min="0" /></label>
+          <label>Rent (base) <input type="number" id="edit-rent" min="0" /></label>
+          <label>Color Group
+            <select id="edit-color">
+              <option value="">None</option>
+              <option value="brown">Brown</option>
+              <option value="lightblue">Light Blue</option>
+              <option value="pink">Pink</option>
+              <option value="orange">Orange</option>
+              <option value="red">Red</option>
+              <option value="yellow">Yellow</option>
+              <option value="green">Green</option>
+              <option value="darkblue">Dark Blue</option>
+            </select>
+          </label>
+          <div class="editor-actions">
+            <button id="save-space-btn" class="btn">Save</button>
+            <button id="cancel-space-btn" class="btn secondary">Cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="setup-section">
+        <h2>3. Chance & Community Chest Cards</h2>
+        <div class="cards-editor">
+          <div>
+            <h3>Chance Cards</h3>
+            <div id="chance-list"></div>
+            <button id="add-chance-btn" class="btn secondary">+ Add Chance Card</button>
+          </div>
+          <div>
+            <h3>Community Chest</h3>
+            <div id="chest-list"></div>
+            <button id="add-chest-btn" class="btn secondary">+ Add Community Chest Card</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="setup-actions">
+        <button id="start-game-btn" class="btn primary large">Start Game</button>
+        <button id="reset-defaults-btn" class="btn secondary">Reset to Classic Defaults</button>
+      </div>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="game-screen" class="screen hidden">
+      <div class="game-layout">
+        <div id="game-board" class="board"></div>
+
+        <aside class="sidebar">
+          <div id="turn-info">
+            <h2>Current Turn</h2>
+            <div id="current-player-name"></div>
+            <div id="current-player-money"></div>
+          </div>
+
+          <div id="dice-area">
+            <div id="dice-display">🎲 🎲</div>
+            <button id="roll-btn" class="btn primary">Roll Dice</button>
+          </div>
+
+          <div id="action-area"></div>
+
+          <div id="players-list"></div>
+
+          <div class="game-controls">
+            <button id="end-turn-btn" class="btn" disabled>End Turn</button>
+            <button id="back-to-setup-btn" class="btn secondary">Back to Setup</button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Modal for cards / messages -->
+      <div id="modal" class="modal hidden">
+        <div class="modal-content">
+          <h3 id="modal-title"></h3>
+          <p id="modal-body"></p>
+          <button id="modal-ok" class="btn primary">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/board-data.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
