@@ -743,5 +743,193 @@ window.buildHouse = buildHouse;
 window.mortgageProp = mortgageProp;
 window.unmortgageProp = unmortgageProp;
 
+// ========== TRADE SYSTEM ==========
+let tradeState = {
+  from: null,
+  to: null,
+  offerProps: [],
+  requestProps: [],
+  offerMoney: 0,
+  requestMoney: 0
+};
+
+function openTradeModal() {
+  const current = players[currentPlayerIndex];
+  if (current.type !== "human") return;
+
+  // Create modal if not exists
+  let modal = document.getElementById("trade-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "trade-modal";
+    modal.className = "trade-modal hidden";
+    modal.innerHTML = `
+      <div class="trade-content">
+        <h3>Propose a Trade</h3>
+        <label>Trade with:
+          <select id="trade-partner"></select>
+        </label>
+        <div class="trade-columns">
+          <div class="trade-col">
+            <h4>You Offer</h4>
+            <div id="offer-props"></div>
+            <label>Money: $<input type="number" id="offer-money" value="0" min="0" style="width:80px"></label>
+          </div>
+          <div class="trade-col">
+            <h4>You Request</h4>
+            <div id="request-props"></div>
+            <label>Money: $<input type="number" id="request-money" value="0" min="0" style="width:80px"></label>
+          </div>
+        </div>
+        <div class="trade-actions">
+          <button class="btn secondary" onclick="closeTradeModal()">Cancel</button>
+          <button class="btn primary" onclick="submitTrade()">Send Offer</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+
+  // Fill partner select
+  const select = document.getElementById("trade-partner");
+  select.innerHTML = "";
+  players.forEach((pl, i) => {
+    if (i === currentPlayerIndex) return;
+    const opt = document.createElement("option");
+    opt.value = i;
+    opt.textContent = pl.name + (pl.type === "ai" ? " (AI)" : "");
+    select.appendChild(opt);
+  });
+
+  select.onchange = () => renderTradeProps();
+  renderTradeProps();
+  modal.classList.remove("hidden");
+}
+
+function renderTradeProps() {
+  const current = players[currentPlayerIndex];
+  const partnerIdx = +document.getElementById("trade-partner").value;
+  const partner = players[partnerIdx];
+
+  const offerDiv = document.getElementById("offer-props");
+  const requestDiv = document.getElementById("request-props");
+  offerDiv.innerHTML = "";
+  requestDiv.innerHTML = "";
+
+  current.properties.forEach(id => {
+    const s = board[id];
+    offerDiv.innerHTML += `
+      <label class="trade-prop">
+        <input type="checkbox" value="${id}" class="offer-check"> ${s.name}
+      </label>`;
+  });
+
+  partner.properties.forEach(id => {
+    const s = board[id];
+    requestDiv.innerHTML += `
+      <label class="trade-prop">
+        <input type="checkbox" value="${id}" class="request-check"> ${s.name}
+      </label>`;
+  });
+}
+
+function closeTradeModal() {
+  document.getElementById("trade-modal").classList.add("hidden");
+}
+
+function submitTrade() {
+  const from = players[currentPlayerIndex];
+  const toIdx = +document.getElementById("trade-partner").value;
+  const to = players[toIdx];
+
+  const offerProps = [...document.querySelectorAll(".offer-check:checked")].map(c => +c.value);
+  const requestProps = [...document.querySelectorAll(".request-check:checked")].map(c => +c.value);
+  const offerMoney = parseInt(document.getElementById("offer-money").value) || 0;
+  const requestMoney = parseInt(document.getElementById("request-money").value) || 0;
+
+  if (offerProps.length === 0 && requestProps.length === 0 && offerMoney === 0 && requestMoney === 0) {
+    alert("Trade is empty!");
+    return;
+  }
+  if (from.money < offerMoney) {
+    alert("You don't have enough money to offer.");
+    return;
+  }
+
+  closeTradeModal();
+
+  // If trading with AI → AI decides
+  if (to.type === "ai") {
+    const accepted = aiEvaluateTrade(from, to, offerProps, requestProps, offerMoney, requestMoney);
+    if (accepted) {
+      executeTrade(from, to, offerProps, requestProps, offerMoney, requestMoney);
+      showModal("Trade Accepted!", `${to.name} (AI) accepted your trade.`);
+    } else {
+      showModal("Trade Declined", `${to.name} (AI) declined your offer.`);
+    }
+  } else {
+    // Human vs Human – simple confirm for now
+    const msg = `${from.name} wants to trade with you.\n\nThey offer: ${offerProps.map(id => board[id].name).join(", ") || "nothing"} + $${offerMoney}\nThey want: ${requestProps.map(id => board[id].name).join(", ") || "nothing"} + $${requestMoney}\n\nAccept?`;
+    if (confirm(msg)) {
+      executeTrade(from, to, offerProps, requestProps, offerMoney, requestMoney);
+      showModal("Trade Completed", "Trade successful!");
+    } else {
+      showModal("Trade Declined", `${to.name} declined the trade.`);
+    }
+  }
+  updateUI();
+}
+
+function executeTrade(from, to, offerProps, requestProps, offerMoney, requestMoney) {
+  // Money
+  from.money -= offerMoney;
+  to.money += offerMoney;
+  to.money -= requestMoney;
+  from.money += requestMoney;
+
+  // Properties from → to
+  offerProps.forEach(id => {
+    from.properties = from.properties.filter(p => p !== id);
+    to.properties.push(id);
+    // move houses too
+    if (from.houses[id]) {
+      to.houses[id] = from.houses[id];
+      delete from.houses[id];
+    }
+  });
+
+  // Properties to → from
+  requestProps.forEach(id => {
+    to.properties = to.properties.filter(p => p !== id);
+    from.properties.push(id);
+    if (to.houses[id]) {
+      from.houses[id] = to.houses[id];
+      delete to.houses[id];
+    }
+  });
+}
+
+function aiEvaluateTrade(from, to, offerProps, requestProps, offerMoney, requestMoney) {
+  // Very simple AI evaluation
+  let myGain = 0;
+  let myLoss = 0;
+
+  // Money
+  myGain += offerMoney;
+  myLoss += requestMoney;
+
+  // Properties value (rough)
+  offerProps.forEach(id => myGain += board[id].price * 0.8);
+  requestProps.forEach(id => myLoss += board[id].price * 0.9);
+
+  // AI accepts if it gains more or the deal is close
+  const net = myGain - myLoss;
+  return net >= -50 || Math.random() > 0.6; // sometimes accepts slightly bad deals
+}
+
+// Make functions global
+window.openTradeModal = openTradeModal;
+window.closeTradeModal = closeTradeModal;
+window.submitTrade = submitTrade;
 // ========== START ==========
 init();
