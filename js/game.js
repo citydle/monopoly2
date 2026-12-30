@@ -463,6 +463,7 @@ function resolveSpace() {
 
   if (space.type === "tax") {
     p.money -= space.price;
+    if (checkBankruptcy(p)) return;
     showModal("Tax", `${p.name} paid $${space.price} tax.`);
   } else if (space.type === "chance") {
     drawCard("chance");
@@ -534,6 +535,7 @@ function handlePropertyLanding(space) {
 
     p.money -= rent;
     owner.money += rent;
+    if (checkBankruptcy(p)) return;
     showModal("Rent Paid", `${p.name} paid $${rent} to ${owner.name} for ${space.name}.`);
   } else {
     document.getElementById("action-area").innerHTML = `<p>You own ${space.name}.</p>`;
@@ -591,6 +593,29 @@ function buildHouse(spaceId) {
   showModal("Built!", `Built on ${space.name}. Now: ${label}`);
   updateUI();
 }
+
+function sellHouse(spaceId) {
+  const p = players[currentPlayerIndex];
+  const space = board[spaceId];
+  const current = p.houses[spaceId] || 0;
+  
+  if (current <= 0) {
+    showModal("No houses", "There are no houses to sell.");
+    return;
+  }
+  
+  const refund = Math.floor((HOUSE_COST[space.color] || 100) / 2);
+  p.houses[spaceId] = current - 1;
+  p.money += refund;
+  
+  const label = p.houses[spaceId] === 0 ? "Empty" : 
+                p.houses[spaceId] === 5 ? "Hotel" : `${p.houses[spaceId]} house(s)`;
+  
+  showModal("Sold House", `Sold 1 house on ${space.name}. Received $${refund}. Now: ${label}`);
+  updateUI();
+}
+
+window.sellHouse = sellHouse;
 
 function mortgageProp(spaceId) {
   const p = players[currentPlayerIndex];
@@ -653,9 +678,62 @@ function drawCard(type) {
   updateUI();
 }
 
+//idk if that's put here
+function checkBankruptcy(player) {
+  if (player.money >= 0) return false;
+  
+  // Try to recover by selling houses and mortgaging
+  // 1. Sell all houses
+  for (const id of [...player.properties]) {
+    while ((player.houses[id] || 0) > 0) {
+      const space = board[id];
+      const refund = Math.floor((HOUSE_COST[space.color] || 100) / 2);
+      player.houses[id]--;
+      player.money += refund;
+    }
+  }
+  
+  // 2. Mortgage everything possible
+  for (const id of player.properties) {
+    const space = board[id];
+    if (!space.mortgaged) {
+      space.mortgaged = true;
+      player.money += space.mortgage || Math.floor(space.price / 2);
+    }
+  }
+  
+  if (player.money >= 0) {
+    showModal("Narrow Escape", `${player.name} sold houses and mortgaged properties to stay in the game.`);
+    updateUI();
+    return false;
+  }
+  
+  // Still negative → bankrupt
+  showModal("BANKRUPT!", `${player.name} is bankrupt and out of the game!`);
+  
+  // Give all properties to the bank (clear them)
+  player.properties.forEach(id => {
+    board[id].mortgaged = false;
+    delete player.houses[id];
+  });
+  player.properties = [];
+  player.money = 0;
+  
+  // Remove player from turn order if only one left, etc.
+  // For simplicity we keep them but skip their turns
+  player.isBankrupt = true;
+  
+  updateUI();
+  return true;
+}
+//end of idk
+
 function endTurn() {
   doublesCount = 0;
-  currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+  do {
+    currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+  } while (players[currentPlayerIndex].isBankrupt);
+  
   canRoll = true;
   updateUI();
   setTimeout(() => maybeAITurn(), 500);
