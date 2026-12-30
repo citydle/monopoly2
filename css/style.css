@@ -252,13 +252,12 @@ h3 {
 }
 
 .token {
-  position: absolute;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   border: 2px solid #fff;
-  z-index: 5;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  box-shadow: 0 0 0 1px #000, 0 2px 4px rgba(0,0,0,0.5);
+  z-index: 10;
 }
 
 .editor-panel {
