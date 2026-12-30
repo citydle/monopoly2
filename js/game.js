@@ -630,28 +630,39 @@ window.sellHouse = sellHouse;
 function mortgageProp(spaceId) {
   const p = players[currentPlayerIndex];
   const space = board[spaceId];
+
   if ((p.houses[spaceId] || 0) > 0) {
-    showModal("Cannot Mortgage", "Sell houses first.");
+    showModal("Cannot Mortgage", "Sell all houses first.");
     return;
   }
   if (space.mortgaged) return;
+
+  // Safe mortgage value
+  const mortgageValue = space.mortgage || Math.floor((space.price || 0) / 2);
+
   space.mortgaged = true;
-  p.money += space.mortgage || Math.floor(space.price / 2);
-  showModal("Mortgaged", `${space.name} mortgaged for $${space.mortgage}.`);
+  p.money += mortgageValue;
+
+  showModal("Mortgaged", `${space.name} mortgaged for $${mortgageValue}.`);
   updateUI();
 }
 
 function unmortgageProp(spaceId) {
   const p = players[currentPlayerIndex];
   const space = board[spaceId];
-  const cost = Math.floor((space.mortgage || space.price / 2) * 1.1); // 10% interest
+
+  const mortgageValue = space.mortgage || Math.floor((space.price || 0) / 2);
+  const cost = Math.floor(mortgageValue * 1.1); // 10% interest
+
   if (p.money < cost) {
     showModal("Not enough money", `Need $${cost} to unmortgage.`);
     return;
   }
+
   p.money -= cost;
   space.mortgaged = false;
-  showModal("Unmortgaged", `${space.name} is no longer mortgaged.`);
+
+  showModal("Unmortgaged", `${space.name} is no longer mortgaged (paid $${cost}).`);
   updateUI();
 }
 
