@@ -25,6 +25,7 @@ const chestList = document.getElementById("chest-list");
 
 // ========== INIT ==========
 function init() {
+  // Ensure every space has mortgage field
   board.forEach(s => {
     if (s.mortgage === undefined) s.mortgage = Math.floor((s.price || 0) / 2);
   });
@@ -56,10 +57,10 @@ function bindEvents() {
 function renderPlayerSetup() {
   if (players.length === 0) {
     players = [
-      { name: "Player 1", type: "human", color: PLAYER_COLORS[0], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {}, hasGetOutOfJail: false },
-      { name: "Player 2", type: "ai", color: PLAYER_COLORS[1], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {}, hasGetOutOfJail: false },
-      { name: "Player 3", type: "human", color: PLAYER_COLORS[2], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {}, hasGetOutOfJail: false },
-      { name: "Player 4", type: "ai", color: PLAYER_COLORS[3], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {}, hasGetOutOfJail: false }
+      { name: "Player 1", type: "human", color: PLAYER_COLORS[0], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {} },
+      { name: "Player 2", type: "ai", color: PLAYER_COLORS[1], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {} },
+      { name: "Player 3", type: "human", color: PLAYER_COLORS[2], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {} },
+      { name: "Player 4", type: "ai", color: PLAYER_COLORS[3], money: 1500, position: 0, inJail: false, jailTurns: 0, properties: [], houses: {} }
     ];
   }
   playerSetup.innerHTML = "";
@@ -90,8 +91,9 @@ function renderPlayerSetup() {
   });
   playerSetup.querySelectorAll(".remove-player").forEach(btn => {
     btn.addEventListener("click", e => {
+      const idx = +e.target.dataset.idx;
       if (players.length > 4) {
-        players.splice(+e.target.dataset.idx, 1);
+        players.splice(idx, 1);
         renderPlayerSetup();
       }
     });
@@ -100,22 +102,23 @@ function renderPlayerSetup() {
 
 function addPlayerRow() {
   if (players.length >= 6) return;
+  const color = PLAYER_COLORS[players.length % PLAYER_COLORS.length];
   players.push({
     name: `Player ${players.length + 1}`,
     type: "human",
-    color: PLAYER_COLORS[players.length % PLAYER_COLORS.length],
+    color,
     money: 1500,
     position: 0,
     inJail: false,
     jailTurns: 0,
     properties: [],
-    houses: {},
-    hasGetOutOfJail: false
+    houses: {}
   });
   renderPlayerSetup();
+  if (players.length >= 6) document.getElementById("add-player-btn").disabled = true;
 }
 
-// ========== BOARD ==========
+// ========== BOARD RENDER ==========
 function renderBoard(container, editable = false) {
   container.innerHTML = "";
   for (let r = 0; r < 11; r++) {
@@ -155,12 +158,17 @@ function renderBoard(container, editable = false) {
       let html = "";
       if (space.color) html += `<div class="color-bar"></div>`;
       html += `<div class="name">${space.name}</div>`;
-      if (space.price > 0 && space.type !== "tax") html += `<div class="price">$${space.price}</div>`;
-      else if (space.type === "tax") html += `<div class="price">Pay $${space.price}</div>`;
+      if (space.price > 0 && space.type !== "tax") {
+        html += `<div class="price">$${space.price}</div>`;
+      } else if (space.type === "tax") {
+        html += `<div class="price">Pay $${space.price}</div>`;
+      }
       html += `<div class="tokens" data-space="${space.id}"></div>`;
       cell.innerHTML = html;
 
-      if (editable) cell.addEventListener("click", () => openSpaceEditor(space.id));
+      if (editable) {
+        cell.addEventListener("click", () => openSpaceEditor(space.id));
+      }
       container.appendChild(cell);
     }
   }
@@ -175,6 +183,7 @@ function openSpaceEditor(id) {
   document.getElementById("edit-price").value = s.price;
   document.getElementById("edit-rent").value = s.rent;
 
+  // Add mortgage field if not present in HTML yet
   let mortInput = document.getElementById("edit-mortgage");
   if (!mortInput) {
     const label = document.createElement("label");
@@ -183,6 +192,7 @@ function openSpaceEditor(id) {
     mortInput = document.getElementById("edit-mortgage");
   }
   mortInput.value = s.mortgage || Math.floor((s.price || 0) / 2);
+
   document.getElementById("edit-color").value = s.color || "";
   spaceEditor.classList.remove("hidden");
 }
@@ -213,72 +223,33 @@ function renderCardsEditor() {
 function createCardItem(card, index, type) {
   const div = document.createElement("div");
   div.className = "card-item";
-
-  let spaceOptions = `<option value="">— None —</option>`;
-  board.forEach(s => {
-    if (["property", "railroad", "utility", "go", "corner"].includes(s.type)) {
-      spaceOptions += `<option value="${s.id}" ${card.moveTo === s.id ? "selected" : ""}>${s.name}</option>`;
-    }
-  });
-
-  const action = card.goToJail ? "jail" :
-                 card.moveTo !== undefined ? "moveTo" :
-                 card.moveRel ? "moveRel" :
-                 card.getOutOfJail ? "getOut" : "none";
-
   div.innerHTML = `
-    <textarea class="card-text">${card.text || ""}</textarea>
-    <div class="money-row">Money: <input type="number" class="card-money" value="${card.money || 0}" style="width:80px"></div>
-    <div style="margin-top:6px;font-size:0.85rem">
-      <label>Special Action:
-        <select class="card-action">
-          <option value="none" ${action === "none" ? "selected" : ""}>None</option>
-          <option value="moveTo" ${action === "moveTo" ? "selected" : ""}>Move to a space</option>
-          <option value="jail" ${action === "jail" ? "selected" : ""}>Go to Jail</option>
-          <option value="moveRel" ${action === "moveRel" ? "selected" : ""}>Move forward/backward</option>
-          <option value="getOut" ${action === "getOut" ? "selected" : ""}>Get Out of Jail Free</option>
-        </select>
-      </label>
+    <textarea data-type="${type}" data-idx="${index}" class="card-text">${card.text}</textarea>
+    <div class="money-row">
+      Money change:
+      <input type="number" value="${card.money || 0}" data-type="${type}" data-idx="${index}" class="card-money" />
     </div>
-    <div class="card-extra" style="margin-top:6px;font-size:0.85rem">
-      ${action === "moveTo" ? `<label>Go to: <select class="card-moveto">${spaceOptions}</select></label>` : ""}
-      ${action === "moveRel" ? `<label>Spaces: <input type="number" class="card-moverel" value="${card.moveRel || 0}" style="width:70px"></label>` : ""}
-    </div>
-    <button class="btn secondary remove-card" style="margin-top:8px">Remove</button>
+    <button class="btn secondary remove-card" data-type="${type}" data-idx="${index}">Remove</button>
   `;
-
-  const arr = type === "chance" ? chanceCards : chestCards;
-
-  div.querySelector(".card-text").addEventListener("change", e => arr[index].text = e.target.value);
-  div.querySelector(".card-money").addEventListener("change", e => arr[index].money = parseInt(e.target.value) || 0);
-
-  div.querySelector(".card-action").addEventListener("change", e => {
-    const c = arr[index];
-    delete c.moveTo; delete c.moveRel; delete c.goToJail; delete c.getOutOfJail;
-    const val = e.target.value;
-    if (val === "jail") c.goToJail = true;
-    if (val === "moveTo") c.moveTo = 0;
-    if (val === "moveRel") c.moveRel = 0;
-    if (val === "getOut") c.getOutOfJail = true;
+  div.querySelector(".card-text").addEventListener("change", e => {
+    const arr = type === "chance" ? chanceCards : chestCards;
+    arr[+e.target.dataset.idx].text = e.target.value;
+  });
+  div.querySelector(".card-money").addEventListener("change", e => {
+    const arr = type === "chance" ? chanceCards : chestCards;
+    arr[+e.target.dataset.idx].money = parseInt(e.target.value) || 0;
+  });
+  div.querySelector(".remove-card").addEventListener("click", e => {
+    const arr = type === "chance" ? chanceCards : chestCards;
+    arr.splice(+e.target.dataset.idx, 1);
     renderCardsEditor();
   });
-
-  const mt = div.querySelector(".card-moveto");
-  if (mt) mt.addEventListener("change", e => arr[index].moveTo = parseInt(e.target.value));
-
-  const mr = div.querySelector(".card-moverel");
-  if (mr) mr.addEventListener("change", e => arr[index].moveRel = parseInt(e.target.value) || 0);
-
-  div.querySelector(".remove-card").addEventListener("click", () => {
-    arr.splice(index, 1);
-    renderCardsEditor();
-  });
-
   return div;
 }
 
 function addCard(type) {
-  (type === "chance" ? chanceCards : chestCards).push({ text: "New card – edit me", money: 0 });
+  const arr = type === "chance" ? chanceCards : chestCards;
+  arr.push({ text: "New card – edit me", money: 0 });
   renderCardsEditor();
 }
 
@@ -302,12 +273,11 @@ function startGame() {
     p.inJail = false;
     p.jailTurns = 0;
     p.properties = [];
-    p.houses = {};
-    p.hasGetOutOfJail = false;
-    p.isBankrupt = false;
+    p.houses = {}; // { spaceId: number of houses (5 = hotel) }
   });
 
-  board.forEach(s => s.mortgaged = false);
+  // Add mortgaged flag to board spaces
+  board.forEach(s => { s.mortgaged = false; });
 
   currentPlayerIndex = 0;
   doublesCount = 0;
@@ -319,6 +289,7 @@ function startGame() {
   renderBoard(gameBoard, false);
   updateUI();
   saveToLocalStorage();
+
   setTimeout(() => maybeAITurn(), 600);
 }
 
@@ -339,26 +310,32 @@ function updateUI() {
 
   const list = document.getElementById("players-list");
   list.innerHTML = "";
-  players.forEach((pl, i) => {
-    const card = document.createElement("div");
-    card.className = "player-card" + (i === currentPlayerIndex ? " active" : "");
-    let propList = pl.properties.map(id => {
+ players.forEach((pl, i) => {
+  const card = document.createElement("div");
+  card.className = "player-card" + (i === currentPlayerIndex ? " active" : "");
+  
+  let propList = "";
+  if (pl.properties.length > 0) {
+    propList = pl.properties.map(id => {
       const s = board[id];
       return `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${s.color || '#64748b'};margin-right:3px"></span>`;
     }).join("");
-    card.innerHTML = `
-      <div class="dot" style="background:${pl.color}"></div>
-      <div class="info">
-        <div class="name">${pl.name}${pl.type === "ai" ? " 🤖" : ""}${pl.isBankrupt ? " 💀" : ""}</div>
-        <div class="money">$${pl.money}</div>
-        <div style="margin-top:3px">${propList}</div>
-      </div>`;
-    list.appendChild(card);
-  });
+  }
+  
+  card.innerHTML = `
+    <div class="dot" style="background:${pl.color}"></div>
+    <div class="info">
+      <div class="name">${pl.name}${pl.type === "ai" ? " 🤖" : ""}${pl.isBankrupt ? " 💀" : ""}</div>
+      <div class="money">$${pl.money}</div>
+      <div style="margin-top:3px">${propList}</div>
+    </div>
+  `;
+  list.appendChild(card);
+});
 
-  document.querySelectorAll(".tokens").forEach(t => t.innerHTML = "");
+  // tokens
+  document.querySelectorAll(".tokens").forEach(t => (t.innerHTML = ""));
   players.forEach(pl => {
-    if (pl.isBankrupt) return;
     const container = gameBoard.querySelector(`.tokens[data-space="${pl.position}"]`);
     if (container) {
       const tok = document.createElement("div");
@@ -371,8 +348,10 @@ function updateUI() {
   document.getElementById("roll-btn").disabled = !canRoll || p.type === "ai";
   document.getElementById("end-turn-btn").disabled = canRoll;
 
+  // Property panel + Trade button
   renderPropertyPanel(p);
 
+  // Add Trade button if human and has finished rolling (or can still act)
   let tradeBtn = document.getElementById("trade-btn");
   if (!tradeBtn) {
     tradeBtn = document.createElement("button");
@@ -383,14 +362,18 @@ function updateUI() {
     document.querySelector(".game-controls").prepend(tradeBtn);
     tradeBtn.addEventListener("click", openTradeModal);
   }
-  tradeBtn.style.display = (p.type === "human" && !p.isBankrupt) ? "block" : "none";
+  tradeBtn.style.display = (p.type === "human") ? "block" : "none";
 }
-
+//split
 function renderPropertyPanel(p) {
   const area = document.getElementById("action-area");
-  if (area.querySelector(".buy-section")) return;
 
-  if (p.type === "ai" || p.isBankrupt) {
+  // VERY IMPORTANT: Never overwrite Buy buttons
+  if (area.querySelector(".buy-section")) {
+    return;
+  }
+
+  if (p.type === "ai") {
     area.innerHTML = "";
     return;
   }
@@ -401,10 +384,12 @@ function renderPropertyPanel(p) {
   }
 
   let html = `<div class="prop-panel"><strong>Your Properties</strong><br>`;
+
   p.properties.forEach(id => {
     const s = board[id];
     const houses = p.houses[id] || 0;
     const houseText = houses === 5 ? "🏨 Hotel" : (houses > 0 ? `🏠 ${houses}` : "Empty");
+
     html += `
       <div style="margin:8px 0;padding:8px;background:#0f172a;border-radius:8px;font-size:0.85rem;border-left:4px solid ${s.color || '#64748b'}">
         <strong>${s.name}</strong> ${s.mortgaged ? "<span style='color:#f87171'>(Mortgaged)</span>" : ""}<br>
@@ -422,10 +407,10 @@ function renderPropertyPanel(p) {
         </div>
       </div>`;
   });
+
   html += `</div>`;
   area.innerHTML = html;
 }
-
 // ========== DICE & MOVEMENT ==========
 function rollDice() {
   if (!canRoll) return;
@@ -446,20 +431,10 @@ function handleDiceResult(d1, d2) {
   const isDoubles = d1 === d2;
 
   if (p.inJail) {
-    if (p.type === "human" && p.hasGetOutOfJail) {
-      if (confirm(`${p.name} is in Jail.\n\nYou have a Get Out of Jail Free card.\nUse it?`)) {
-        p.hasGetOutOfJail = false;
-        p.inJail = false;
-        p.jailTurns = 0;
-        showModal("Free!", "You used Get Out of Jail Free.");
-        movePlayer(total);
-        return;
-      }
-    }
     if (isDoubles) {
       p.inJail = false;
       p.jailTurns = 0;
-      showModal("Out of Jail!", `${p.name} rolled doubles!`);
+      showModal("Out of Jail!", `${p.name} rolled doubles and is free!`);
       movePlayer(total);
     } else {
       p.jailTurns++;
@@ -467,34 +442,34 @@ function handleDiceResult(d1, d2) {
         p.money -= 50;
         p.inJail = false;
         p.jailTurns = 0;
-        showModal("Paid $50", "Left jail after 3 turns.");
+        showModal("Paid to leave Jail", `${p.name} paid $50 after 3 turns.`);
         movePlayer(total);
       } else {
-        showModal("Still in Jail", `${p.name} (${p.jailTurns}/3)`);
+        showModal("Still in Jail", `${p.name} did not roll doubles. (${p.jailTurns}/3)`);
         canRoll = false;
         updateUI();
+        return;
       }
     }
-    return;
-  }
-
-  if (isDoubles) {
-    doublesCount++;
-    if (doublesCount >= 3) {
-      p.inJail = true;
-      p.position = 10;
-      doublesCount = 0;
-      canRoll = false;
-      showModal("Go to Jail!", "3 doubles in a row.");
-      updateUI();
-      return;
-    }
   } else {
-    doublesCount = 0;
+    if (isDoubles) {
+      doublesCount++;
+      if (doublesCount >= 3) {
+        p.inJail = true;
+        p.position = 10;
+        doublesCount = 0;
+        canRoll = false;
+        showModal("Go to Jail!", "Rolled doubles three times in a row.");
+        updateUI();
+        return;
+      }
+    } else {
+      doublesCount = 0;
+    }
+    movePlayer(total);
   }
 
-  movePlayer(total);
-  canRoll = isDoubles;
+  canRoll = isDoubles && !p.inJail;
   updateUI();
 }
 
@@ -518,7 +493,7 @@ function resolveSpace() {
   if (space.type === "tax") {
     p.money -= space.price;
     if (checkBankruptcy(p)) return;
-    showModal("Tax", `Paid $${space.price}`);
+    showModal("Tax", `${p.name} paid $${space.price} tax.`);
   } else if (space.type === "chance") {
     drawCard("chance");
   } else if (space.type === "chest") {
@@ -526,18 +501,13 @@ function resolveSpace() {
   } else if (space.type === "corner" && space.name.toLowerCase().includes("go to")) {
     p.position = 10;
     p.inJail = true;
-    showModal("Go to Jail", `${p.name} goes to Jail.`);
-  } else if (["property", "railroad", "utility"].includes(space.type)) {
+    showModal("Go to Jail", `${p.name} is sent to Jail.`);
+  } else if (space.type === "property" || space.type === "railroad" || space.type === "utility") {
     handlePropertyLanding(space);
   }
 
   updateUI();
-  if (p.type === "ai") {
-    setTimeout(() => {
-      if (canRoll) maybeAITurn();
-      else setTimeout(() => endTurn(), 800);
-    }, 900);
-  }
+  setTimeout(() => maybeAITurn(), 700);
 }
 
 function handlePropertyLanding(space) {
@@ -545,204 +515,265 @@ function handlePropertyLanding(space) {
   const owner = players.find(pl => pl.properties.includes(space.id));
 
   if (!owner) {
+    // Unowned – offer to buy
     if (p.money >= space.price) {
       if (p.type === "ai") {
-        if (p.money > space.price * 1.5 || Math.random() > 0.4) buyProperty(space);
-        else document.getElementById("action-area").innerHTML = `<p>${p.name} (AI) declined.</p>`;
+        if (p.money > space.price * 1.6 || Math.random() > 0.35) {
+          buyProperty(space);
+        } else {
+          document.getElementById("action-area").innerHTML = `<p>${p.name} (AI) declined ${space.name}.</p>`;
+        }
       } else {
         document.getElementById("action-area").innerHTML = `
-          <div class="buy-section" style="padding:14px;background:#0f172a;border-radius:10px;border:2px solid #38bdf8">
-            <p style="margin-bottom:12px"><strong>${space.name}</strong><br>Price: <strong style="color:#38bdf8">$${space.price}</strong></p>
-            <button class="btn primary" onclick="buyPropertyById(${space.id})">Buy for $${space.price}</button>
+          <div class="buy-section">
+            <p><strong>${space.name}</strong> is available for <strong>$${space.price}</strong></p>
+            <button class="btn primary" onclick="buyPropertyById(${space.id})">Buy</button>
             <button class="btn secondary" onclick="declineBuy()">Decline</button>
-          </div>`;
+          </div>
+        `;
       }
     } else {
-      document.getElementById("action-area").innerHTML = `<p style="color:#f87171">Cannot afford ${space.name} ($${space.price})</p>`;
+      document.getElementById("action-area").innerHTML = `<p>You cannot afford ${space.name} ($${space.price}).</p>`;
     }
   } else if (owner !== p) {
+    // Pay rent
     if (space.mortgaged) {
       document.getElementById("action-area").innerHTML = `<p>${space.name} is mortgaged – no rent.</p>`;
       return;
     }
     let rent = space.rent;
     const houses = owner.houses[space.id] || 0;
+
     if (space.type === "railroad") {
-      const n = owner.properties.filter(id => board[id].type === "railroad").length;
-      rent = 25 * Math.pow(2, n - 1);
+      const ownedRails = owner.properties.filter(id => board[id].type === "railroad").length;
+      rent = 25 * Math.pow(2, ownedRails - 1);
     } else if (space.type === "utility") {
-      const n = owner.properties.filter(id => board[id].type === "utility").length;
-      rent = n === 1 ? lastDiceTotal * 4 : lastDiceTotal * 10;
+      const ownedUtils = owner.properties.filter(id => board[id].type === "utility").length;
+      rent = ownedUtils === 1 ? lastDiceTotal * 4 : lastDiceTotal * 10;
     } else if (houses > 0) {
-      const mult = [1, 5, 15, 45, 80, 125];
-      rent *= mult[houses] || 1;
-    } else if (ownsFullSet(owner, space.color)) {
-      rent *= 2;
+      // Simple house rent multiplier
+      if (houses === 1) rent *= 5;
+      else if (houses === 2) rent *= 15;
+      else if (houses === 3) rent *= 45;
+      else if (houses === 4) rent *= 80;
+      else if (houses === 5) rent *= 125; // hotel
+    } else {
+      // Double rent if owner has full color set
+      if (ownsFullSet(owner, space.color)) rent *= 2;
     }
+
     p.money -= rent;
     owner.money += rent;
     if (checkBankruptcy(p)) return;
-    showModal("Rent", `${p.name} paid $${rent} to ${owner.name}`);
+    showModal("Rent Paid", `${p.name} paid $${rent} to ${owner.name} for ${space.name}.`);
   } else {
     document.getElementById("action-area").innerHTML = `<p>You own ${space.name}.</p>`;
   }
 }
 
-function buyPropertyById(id) { buyProperty(board[id]); }
+function buyPropertyById(id) {
+  buyProperty(board[id]);
+}
 
 function buyProperty(space) {
   const p = players[currentPlayerIndex];
   if (p.money < space.price) return;
   p.money -= space.price;
   p.properties.push(space.id);
-  document.getElementById("action-area").innerHTML = `<p>Bought <strong>${space.name}</strong> for $${space.price}!</p>`;
+  document.getElementById("action-area").innerHTML = `<p>You bought <strong>${space.name}</strong> for $${space.price}!</p>`;
   updateUI();
 }
 
 function declineBuy() {
-  document.getElementById("action-area").innerHTML = `<p>Declined.</p>`;
+  document.getElementById("action-area").innerHTML = `<p>Declined to buy.</p>`;
 }
 
 // ========== HOUSES & MORTGAGE ==========
 function ownsFullSet(player, color) {
   if (!color) return false;
-  return board.filter(s => s.color === color).every(s => player.properties.includes(s.id));
+  const colorSpaces = board.filter(s => s.color === color).map(s => s.id);
+  return colorSpaces.every(id => player.properties.includes(id));
 }
 
-function buildHouse(id) {
+function buildHouse(spaceId) {
   const p = players[currentPlayerIndex];
-  const s = board[id];
-  if (!ownsFullSet(p, s.color)) return showModal("Cannot Build", "Need full color set.");
-  if (s.mortgaged) return showModal("Cannot Build", "Mortgaged.");
-  const cur = p.houses[id] || 0;
-  if (cur >= 5) return showModal("Max", "Already hotel.");
-  const cost = HOUSE_COST[s.color] || 100;
-  if (p.money < cost) return showModal("No money", `Need $${cost}`);
+  const space = board[spaceId];
+  if (!ownsFullSet(p, space.color)) {
+    showModal("Cannot Build", "You need the full color set to build houses.");
+    return;
+  }
+  if (space.mortgaged) {
+    showModal("Cannot Build", "Property is mortgaged.");
+    return;
+  }
+  const current = p.houses[spaceId] || 0;
+  if (current >= 5) {
+    showModal("Max Built", "Already has a hotel.");
+    return;
+  }
+  const cost = HOUSE_COST[space.color] || 100;
+  if (p.money < cost) {
+    showModal("Not enough money", `Need $${cost} to build.`);
+    return;
+  }
   p.money -= cost;
-  p.houses[id] = cur + 1;
-  showModal("Built", `${s.name}: ${p.houses[id] === 5 ? "Hotel" : p.houses[id] + " house(s)"}`);
+  p.houses[spaceId] = current + 1;
+  const label = p.houses[spaceId] === 5 ? "Hotel" : `${p.houses[spaceId]} house(s)`;
+  showModal("Built!", `Built on ${space.name}. Now: ${label}`);
   updateUI();
 }
 
-function sellHouse(id) {
+function sellHouse(spaceId) {
   const p = players[currentPlayerIndex];
-  const cur = p.houses[id] || 0;
-  if (cur <= 0) return;
-  const refund = Math.floor((HOUSE_COST[board[id].color] || 100) / 2);
-  p.houses[id] = cur - 1;
+  const space = board[spaceId];
+  const current = p.houses[spaceId] || 0;
+  
+  if (current <= 0) {
+    showModal("No houses", "There are no houses to sell.");
+    return;
+  }
+  
+  const refund = Math.floor((HOUSE_COST[space.color] || 100) / 2);
+  p.houses[spaceId] = current - 1;
   p.money += refund;
-  showModal("Sold", `Sold house for $${refund}`);
+  
+  const label = p.houses[spaceId] === 0 ? "Empty" : 
+                p.houses[spaceId] === 5 ? "Hotel" : `${p.houses[spaceId]} house(s)`;
+  
+  showModal("Sold House", `Sold 1 house on ${space.name}. Received $${refund}. Now: ${label}`);
   updateUI();
 }
 
-function mortgageProp(id) {
+window.sellHouse = sellHouse;
+
+function mortgageProp(spaceId) {
   const p = players[currentPlayerIndex];
-  const s = board[id];
-  if ((p.houses[id] || 0) > 0) return showModal("Cannot", "Sell houses first.");
-  if (s.mortgaged) return;
-  const val = s.mortgage || Math.floor(s.price / 2);
-  s.mortgaged = true;
-  p.money += val;
-  showModal("Mortgaged", `${s.name} for $${val}`);
+  const space = board[spaceId];
+
+  if ((p.houses[spaceId] || 0) > 0) {
+    showModal("Cannot Mortgage", "Sell all houses first.");
+    return;
+  }
+  if (space.mortgaged) return;
+
+  // Safe mortgage value
+  const mortgageValue = space.mortgage || Math.floor((space.price || 0) / 2);
+
+  space.mortgaged = true;
+  p.money += mortgageValue;
+
+  showModal("Mortgaged", `${space.name} mortgaged for $${mortgageValue}.`);
   updateUI();
 }
 
-function unmortgageProp(id) {
+function unmortgageProp(spaceId) {
   const p = players[currentPlayerIndex];
-  const s = board[id];
-  const val = s.mortgage || Math.floor(s.price / 2);
-  const cost = Math.floor(val * 1.1);
-  if (p.money < cost) return showModal("No money", `Need $${cost}`);
+  const space = board[spaceId];
+
+  const mortgageValue = space.mortgage || Math.floor((space.price || 0) / 2);
+  const cost = Math.floor(mortgageValue * 1.1); // 10% interest
+
+  if (p.money < cost) {
+    showModal("Not enough money", `Need $${cost} to unmortgage.`);
+    return;
+  }
+
   p.money -= cost;
-  s.mortgaged = false;
-  showModal("Unmortgaged", `Paid $${cost}`);
+  space.mortgaged = false;
+
+  showModal("Unmortgaged", `${space.name} is no longer mortgaged (paid $${cost}).`);
   updateUI();
 }
 
 // ========== CARDS ==========
 function drawCard(type) {
   const deck = type === "chance" ? chanceCards : chestCards;
-  if (!deck.length) return;
+  if (deck.length === 0) return;
   const card = deck[Math.floor(Math.random() * deck.length)];
   const p = players[currentPlayerIndex];
-  let msg = card.text || "";
 
+  let msg = card.text;
   if (card.money) {
     p.money += card.money;
-    msg += `\n\nMoney: ${card.money > 0 ? "+" : ""}$${card.money}`;
-  }
-  if (card.getOutOfJail) {
-    p.hasGetOutOfJail = true;
-    msg += "\n\n→ Get Out of Jail Free card received!";
+    msg += `\n\nMoney change: ${card.money > 0 ? "+" : ""}$${card.money}`;
   }
   if (card.goToJail) {
     p.position = 10;
     p.inJail = true;
-    msg += "\n\n→ Sent to Jail";
+    msg += "\n\nSent to Jail.";
   }
-  if (card.moveTo !== undefined && card.moveTo !== null && card.moveTo !== "") {
-    const target = parseInt(card.moveTo);
-    if (target < p.position) {
-      p.money += 200;
-      msg += "\n(Passed GO +$200)";
-    }
-    p.position = target;
-    msg += `\n\n→ Moved to ${board[target]?.name || target}`;
+  if (card.moveTo !== undefined) {
+    if (card.moveTo < p.position) p.money += 200;
+    p.position = card.moveTo;
+    msg += `\n\nMoved to ${board[card.moveTo].name}.`;
   }
   if (card.moveRel) {
-    let np = p.position + card.moveRel;
-    if (np < 0) np += 40;
-    if (np >= 40) np -= 40;
-    p.position = np;
-    msg += `\n\n→ Moved ${card.moveRel > 0 ? "forward" : "back"} ${Math.abs(card.moveRel)}`;
+    let newPos = p.position + card.moveRel;
+    if (newPos < 0) newPos += 40;
+    if (newPos >= 40) newPos -= 40;
+    p.position = newPos;
   }
 
   showModal(type === "chance" ? "Chance" : "Community Chest", msg);
   updateUI();
-  if (card.moveTo !== undefined || card.moveRel) {
-    setTimeout(() => resolveSpace(), 600);
-  }
 }
 
+//idk if that's put here
 function checkBankruptcy(player) {
   if (player.money >= 0) return false;
-
+  
+  // Try to recover by selling houses and mortgaging
+  // 1. Sell all houses
   for (const id of [...player.properties]) {
     while ((player.houses[id] || 0) > 0) {
+      const space = board[id];
+      const refund = Math.floor((HOUSE_COST[space.color] || 100) / 2);
       player.houses[id]--;
-      player.money += Math.floor((HOUSE_COST[board[id].color] || 100) / 2);
+      player.money += refund;
     }
   }
+  
+  // 2. Mortgage everything possible
   for (const id of player.properties) {
-    if (!board[id].mortgaged) {
-      board[id].mortgaged = true;
-      player.money += board[id].mortgage || Math.floor(board[id].price / 2);
+    const space = board[id];
+    if (!space.mortgaged) {
+      space.mortgaged = true;
+      player.money += space.mortgage || Math.floor(space.price / 2);
     }
   }
-
+  
   if (player.money >= 0) {
-    showModal("Narrow Escape", `${player.name} sold & mortgaged to survive.`);
+    showModal("Narrow Escape", `${player.name} sold houses and mortgaged properties to stay in the game.`);
     updateUI();
     return false;
   }
-
-  showModal("BANKRUPT!", `${player.name} is out!`);
+  
+  // Still negative → bankrupt
+  showModal("BANKRUPT!", `${player.name} is bankrupt and out of the game!`);
+  
+  // Give all properties to the bank (clear them)
   player.properties.forEach(id => {
     board[id].mortgaged = false;
     delete player.houses[id];
   });
   player.properties = [];
   player.money = 0;
+  
+  // Remove player from turn order if only one left, etc.
+  // For simplicity we keep them but skip their turns
   player.isBankrupt = true;
+  
   updateUI();
   return true;
 }
+//end of idk
 
 function endTurn() {
   doublesCount = 0;
   do {
     currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
   } while (players[currentPlayerIndex].isBankrupt);
+  
   canRoll = true;
   updateUI();
   setTimeout(() => maybeAITurn(), 500);
@@ -750,13 +781,22 @@ function endTurn() {
 
 function maybeAITurn() {
   const p = players[currentPlayerIndex];
-  if (!gameStarted || p.type !== "ai" || !canRoll || p.isBankrupt) return;
+  if (!gameStarted || p.type !== "ai" || !canRoll) return;
+
   setTimeout(() => {
     const d1 = 1 + Math.floor(Math.random() * 6);
     const d2 = 1 + Math.floor(Math.random() * 6);
     lastDiceTotal = d1 + d2;
     document.getElementById("dice-display").textContent = `🎲 ${d1}  🎲 ${d2}`;
     handleDiceResult(d1, d2);
+
+    setTimeout(() => {
+      if (!canRoll) {
+        endTurn();
+      } else {
+        maybeAITurn();
+      }
+    }, 1800);
   }, 800);
 }
 
@@ -766,6 +806,7 @@ function showModal(title, body) {
   document.getElementById("modal-body").textContent = body;
   document.getElementById("modal").classList.remove("hidden");
 }
+
 function hideModal() {
   document.getElementById("modal").classList.add("hidden");
 }
@@ -789,16 +830,22 @@ function loadFromLocalStorage() {
     if (data.chestCards) chestCards = data.chestCards;
     if (data.players && data.players.length >= 4) {
       players = data.players.map((p, i) => ({
-        name: p.name, type: p.type || "human", color: p.color || PLAYER_COLORS[i],
-        money: 1500, position: 0, inJail: false, jailTurns: 0,
-        properties: [], houses: {}, hasGetOutOfJail: false, isBankrupt: false
+        name: p.name,
+        type: p.type || "human",
+        color: p.color || PLAYER_COLORS[i],
+        money: 1500,
+        position: 0,
+        inJail: false,
+        jailTurns: 0,
+        properties: [],
+        houses: {}
       }));
     }
   } catch (e) {}
 }
 
 function resetDefaults() {
-  if (!confirm("Reset to classic defaults?")) return;
+  if (!confirm("Reset board and cards to classic Monopoly defaults?")) return;
   board = JSON.parse(JSON.stringify(DEFAULT_BOARD));
   chanceCards = JSON.parse(JSON.stringify(DEFAULT_CHANCE));
   chestCards = JSON.parse(JSON.stringify(DEFAULT_CHEST));
@@ -807,11 +854,28 @@ function resetDefaults() {
   saveToLocalStorage();
 }
 
-// ========== TRADE ==========
+// Make some functions global for onclick
+window.buyPropertyById = buyPropertyById;
+window.declineBuy = declineBuy;
+window.buildHouse = buildHouse;
+window.mortgageProp = mortgageProp;
+window.unmortgageProp = unmortgageProp;
+
+// ========== TRADE SYSTEM ==========
+let tradeState = {
+  from: null,
+  to: null,
+  offerProps: [],
+  requestProps: [],
+  offerMoney: 0,
+  requestMoney: 0
+};
+
 function openTradeModal() {
   const current = players[currentPlayerIndex];
   if (current.type !== "human") return;
 
+  // Create modal if not exists
   let modal = document.getElementById("trade-modal");
   if (!modal) {
     modal = document.createElement("div");
@@ -820,7 +884,9 @@ function openTradeModal() {
     modal.innerHTML = `
       <div class="trade-content">
         <h3>Propose a Trade</h3>
-        <label>Trade with: <select id="trade-partner"></select></label>
+        <label>Trade with:
+          <select id="trade-partner"></select>
+        </label>
         <div class="trade-columns">
           <div class="trade-col">
             <h4>You Offer</h4>
@@ -837,36 +903,51 @@ function openTradeModal() {
           <button class="btn secondary" onclick="closeTradeModal()">Cancel</button>
           <button class="btn primary" onclick="submitTrade()">Send Offer</button>
         </div>
-      </div>`;
+      </div>
+    `;
     document.body.appendChild(modal);
   }
 
+  // Fill partner select
   const select = document.getElementById("trade-partner");
   select.innerHTML = "";
   players.forEach((pl, i) => {
-    if (i === currentPlayerIndex || pl.isBankrupt) return;
+    if (i === currentPlayerIndex) return;
     const opt = document.createElement("option");
     opt.value = i;
     opt.textContent = pl.name + (pl.type === "ai" ? " (AI)" : "");
     select.appendChild(opt);
   });
-  select.onchange = renderTradeProps;
+
+  select.onchange = () => renderTradeProps();
   renderTradeProps();
   modal.classList.remove("hidden");
 }
 
 function renderTradeProps() {
   const current = players[currentPlayerIndex];
-  const partner = players[+document.getElementById("trade-partner").value];
+  const partnerIdx = +document.getElementById("trade-partner").value;
+  const partner = players[partnerIdx];
+
   const offerDiv = document.getElementById("offer-props");
   const requestDiv = document.getElementById("request-props");
   offerDiv.innerHTML = "";
   requestDiv.innerHTML = "";
+
   current.properties.forEach(id => {
-    offerDiv.innerHTML += `<label class="trade-prop"><input type="checkbox" value="${id}" class="offer-check"> ${board[id].name}</label>`;
+    const s = board[id];
+    offerDiv.innerHTML += `
+      <label class="trade-prop">
+        <input type="checkbox" value="${id}" class="offer-check"> ${s.name}
+      </label>`;
   });
+
   partner.properties.forEach(id => {
-    requestDiv.innerHTML += `<label class="trade-prop"><input type="checkbox" value="${id}" class="request-check"> ${board[id].name}</label>`;
+    const s = board[id];
+    requestDiv.innerHTML += `
+      <label class="trade-prop">
+        <input type="checkbox" value="${id}" class="request-check"> ${s.name}
+      </label>`;
   });
 }
 
@@ -876,74 +957,97 @@ function closeTradeModal() {
 
 function submitTrade() {
   const from = players[currentPlayerIndex];
-  const to = players[+document.getElementById("trade-partner").value];
+  const toIdx = +document.getElementById("trade-partner").value;
+  const to = players[toIdx];
+
   const offerProps = [...document.querySelectorAll(".offer-check:checked")].map(c => +c.value);
   const requestProps = [...document.querySelectorAll(".request-check:checked")].map(c => +c.value);
   const offerMoney = parseInt(document.getElementById("offer-money").value) || 0;
   const requestMoney = parseInt(document.getElementById("request-money").value) || 0;
 
-  if (!offerProps.length && !requestProps.length && !offerMoney && !requestMoney) {
-    alert("Empty trade");
+  if (offerProps.length === 0 && requestProps.length === 0 && offerMoney === 0 && requestMoney === 0) {
+    alert("Trade is empty!");
     return;
   }
   if (from.money < offerMoney) {
-    alert("Not enough money");
+    alert("You don't have enough money to offer.");
     return;
   }
 
   closeTradeModal();
 
+  // If trading with AI → AI decides
   if (to.type === "ai") {
-    if (aiEvaluateTrade(from, to, offerProps, requestProps, offerMoney, requestMoney)) {
+    const accepted = aiEvaluateTrade(from, to, offerProps, requestProps, offerMoney, requestMoney);
+    if (accepted) {
       executeTrade(from, to, offerProps, requestProps, offerMoney, requestMoney);
-      showModal("Accepted", `${to.name} (AI) accepted.`);
+      showModal("Trade Accepted!", `${to.name} (AI) accepted your trade.`);
     } else {
-      showModal("Declined", `${to.name} (AI) declined.`);
+      showModal("Trade Declined", `${to.name} (AI) declined your offer.`);
     }
   } else {
-    const msg = `${from.name} offers: ${offerProps.map(id => board[id].name).join(", ") || "nothing"} + $${offerMoney}\nWants: ${requestProps.map(id => board[id].name).join(", ") || "nothing"} + $${requestMoney}\n\nAccept?`;
+    // Human vs Human – simple confirm for now
+    const msg = `${from.name} wants to trade with you.\n\nThey offer: ${offerProps.map(id => board[id].name).join(", ") || "nothing"} + $${offerMoney}\nThey want: ${requestProps.map(id => board[id].name).join(", ") || "nothing"} + $${requestMoney}\n\nAccept?`;
     if (confirm(msg)) {
       executeTrade(from, to, offerProps, requestProps, offerMoney, requestMoney);
-      showModal("Trade Done", "Success!");
+      showModal("Trade Completed", "Trade successful!");
     } else {
-      showModal("Declined", "Trade declined.");
+      showModal("Trade Declined", `${to.name} declined the trade.`);
     }
   }
   updateUI();
 }
 
 function executeTrade(from, to, offerProps, requestProps, offerMoney, requestMoney) {
-  from.money -= offerMoney; to.money += offerMoney;
-  to.money -= requestMoney; from.money += requestMoney;
+  // Money
+  from.money -= offerMoney;
+  to.money += offerMoney;
+  to.money -= requestMoney;
+  from.money += requestMoney;
+
+  // Properties from → to
   offerProps.forEach(id => {
-    from.properties = from.properties.filter(x => x !== id);
+    from.properties = from.properties.filter(p => p !== id);
     to.properties.push(id);
-    if (from.houses[id]) { to.houses[id] = from.houses[id]; delete from.houses[id]; }
+    // move houses too
+    if (from.houses[id]) {
+      to.houses[id] = from.houses[id];
+      delete from.houses[id];
+    }
   });
+
+  // Properties to → from
   requestProps.forEach(id => {
-    to.properties = to.properties.filter(x => x !== id);
+    to.properties = to.properties.filter(p => p !== id);
     from.properties.push(id);
-    if (to.houses[id]) { from.houses[id] = to.houses[id]; delete to.houses[id]; }
+    if (to.houses[id]) {
+      from.houses[id] = to.houses[id];
+      delete to.houses[id];
+    }
   });
 }
 
 function aiEvaluateTrade(from, to, offerProps, requestProps, offerMoney, requestMoney) {
-  let gain = offerMoney, loss = requestMoney;
-  offerProps.forEach(id => gain += board[id].price * 0.8);
-  requestProps.forEach(id => loss += board[id].price * 0.9);
-  return (gain - loss) >= -50 || Math.random() > 0.55;
+  // Very simple AI evaluation
+  let myGain = 0;
+  let myLoss = 0;
+
+  // Money
+  myGain += offerMoney;
+  myLoss += requestMoney;
+
+  // Properties value (rough)
+  offerProps.forEach(id => myGain += board[id].price * 0.8);
+  requestProps.forEach(id => myLoss += board[id].price * 0.9);
+
+  // AI accepts if it gains more or the deal is close
+  const net = myGain - myLoss;
+  return net >= -50 || Math.random() > 0.6; // sometimes accepts slightly bad deals
 }
 
-// Global functions for onclick
-window.buyPropertyById = buyPropertyById;
-window.declineBuy = declineBuy;
-window.buildHouse = buildHouse;
-window.sellHouse = sellHouse;
-window.mortgageProp = mortgageProp;
-window.unmortgageProp = unmortgageProp;
+// Make functions global
 window.openTradeModal = openTradeModal;
 window.closeTradeModal = closeTradeModal;
 window.submitTrade = submitTrade;
-
 // ========== START ==========
 init();
