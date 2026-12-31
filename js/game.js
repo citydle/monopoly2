@@ -221,10 +221,10 @@ function createCardItem(card, index, type) {
     }
   });
 
-  const action = card.goToJail ? "jail" :
-                 card.moveTo !== undefined ? "moveTo" :
-                 card.moveRel ? "moveRel" :
-                 card.getOutOfJail ? "getOut" : "none";
+const action = card.goToJail ? "jail" :
+               card.moveTo !== undefined && card.moveTo !== null ? "moveTo" :
+               card.moveRel !== undefined && card.moveRel !== null ? "moveRel" :
+               card.getOutOfJail ? "getOut" : "none";
 
   div.innerHTML = `
     <textarea class="card-text">${card.text || ""}</textarea>
@@ -258,7 +258,7 @@ function createCardItem(card, index, type) {
     const val = e.target.value;
     if (val === "jail") c.goToJail = true;
     if (val === "moveTo") c.moveTo = 0;
-    if (val === "moveRel") c.moveRel = 0;
+    if (val === "moveRel") c.moveRel = -3;   // default value so it is not 0
     if (val === "getOut") c.getOutOfJail = true;
     renderCardsEditor();
   });
