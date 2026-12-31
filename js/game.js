@@ -220,7 +220,7 @@ function renderCardsEditor() {
   chestCards.forEach((c, i) => chestList.appendChild(createCardItem(c, i, "chest")));
 }
 
-function createCardItem(card, index, type) {
+/*function createCardItem(card, index, type) {
   const div = document.createElement("div");
   div.className = "card-item";
   div.innerHTML = `
@@ -245,13 +245,129 @@ function createCardItem(card, index, type) {
     renderCardsEditor();
   });
   return div;
+}*/
+function createCardItem(card, index, type) {
+  const div = document.createElement("div");
+  div.className = "card-item";
+
+  // Build space options for "Move to"
+  let spaceOptions = `<option value="">— None —</option>`;
+  board.forEach(s => {
+    if (s.type === "property" || s.type === "railroad" || s.type === "utility" || s.type === "go" || s.type === "corner") {
+      const selected = card.moveTo === s.id ? "selected" : "";
+      spaceOptions += `<option value="${s.id}" ${selected}>${s.name}</option>`;
+    }
+  });
+
+  const action = card.goToJail ? "jail" :
+               card.moveTo !== undefined ? "moveTo" :
+               card.moveRel ? "moveRel" :
+               card.getOutOfJail ? "getOut" : "none";
+  div.innerHTML = `
+    <textarea class="card-text" data-type="${type}" data-idx="${index}">${card.text || ""}</textarea>
+
+    <div class="money-row">
+      Money:
+      <input type="number" class="card-money" data-type="${type}" data-idx="${index}" value="${card.money || 0}" style="width:80px">
+    </div>
+
+    <div style="margin-top:6px;font-size:0.85rem">
+      <label>Special Action:
+       <select class="card-action" data-type="${type}" data-idx="${index}">
+  <option value="none" ${action === "none" ? "selected" : ""}>None</option>
+  <option value="moveTo" ${action === "moveTo" ? "selected" : ""}>Move to a space</option>
+  <option value="jail" ${action === "jail" ? "selected" : ""}>Go to Jail</option>
+  <option value="moveRel" ${action === "moveRel" ? "selected" : ""}>Move forward/backward</option>
+  <option value="getOut" ${action === "getOut" ? "selected" : ""}>Get Out of Jail Free</option>
+</select>
+      </label>
+    </div>
+
+    <div class="card-extra" style="margin-top:6px;font-size:0.85rem">
+      ${action === "moveTo" ? `
+        <label>Go to:
+          <select class="card-moveto" data-type="${type}" data-idx="${index}">
+            ${spaceOptions}
+          </select>
+        </label>
+      ` : ""}
+      ${action === "moveRel" ? `
+        <label>Spaces (negative = backward):
+          <input type="number" class="card-moverel" data-type="${type}" data-idx="${index}" value="${card.moveRel || 0}" style="width:70px">
+        </label>
+      ` : ""}
+    </div>
+
+    <button class="btn secondary remove-card" data-type="${type}" data-idx="${index}" style="margin-top:8px">Remove</button>
+  `;
+
+  // Event listeners
+  div.querySelector(".card-text").addEventListener("change", e => {
+    getCardArray(type)[index].text = e.target.value;
+  });
+
+  div.querySelector(".card-money").addEventListener("change", e => {
+    getCardArray(type)[index].money = parseInt(e.target.value) || 0;
+  });
+
+  div.querySelector(".card-action").addEventListener("change", e => {
+    const arr = getCardArray(type);
+    const c = arr[index];
+    const val = e.target.value;
+
+    // Clear previous special effects
+    delete c.moveTo;
+    delete c.moveRel;
+    delete c.goToJail;
+
+    if (val === "jail") c.goToJail = true;
+    if (val === "moveTo") c.moveTo = 0;
+    if (val === "moveRel") c.moveRel = 0;
+    if (val === "getOut") c.getOutOfJail = true;
+
+    renderCardsEditor(); // re-render so the extra fields appear
+  });
+
+  const moveToSelect = div.querySelector(".card-moveto");
+  if (moveToSelect) {
+    moveToSelect.addEventListener("change", e => {
+      getCardArray(type)[index].moveTo = parseInt(e.target.value);
+    });
+  }
+
+  const moveRelInput = div.querySelector(".card-moverel");
+  if (moveRelInput) {
+    moveRelInput.addEventListener("change", e => {
+      getCardArray(type)[index].moveRel = parseInt(e.target.value) || 0;
+    });
+  }
+
+  div.querySelector(".remove-card").addEventListener("click", () => {
+    getCardArray(type).splice(index, 1);
+    renderCardsEditor();
+  });
+
+  return div;
+}
+
+function getCardArray(type) {
+  return type === "chance" ? chanceCards : chestCards;
 }
 
 function addCard(type) {
+  const arr = getCardArray(type);
+  arr.push({
+    text: "New card – edit me",
+    money: 0
+  });
+  renderCardsEditor();
+}
+
+/*function addCard(type) {
   const arr = type === "chance" ? chanceCards : chestCards;
   arr.push({ text: "New card – edit me", money: 0 });
   renderCardsEditor();
-}
+}*/
 
 // ========== GAME ==========
 function startGame() {
@@ -273,6 +389,7 @@ function startGame() {
     p.inJail = false;
     p.jailTurns = 0;
     p.properties = [];
+    p.hasGetOutOfJail = false;
     p.houses = {}; // { spaceId: number of houses (5 = hotel) }
   });
 
@@ -430,49 +547,42 @@ function handleDiceResult(d1, d2) {
   lastDiceTotal = total;
   const isDoubles = d1 === d2;
 
-  if (p.inJail) {
-    if (isDoubles) {
+if (p.inJail) {
+  // Human player with Get Out of Jail Free card
+  if (p.type === "human" && p.hasGetOutOfJail) {
+    const useCard = confirm(`${p.name} is in Jail.\n\nYou have a Get Out of Jail Free card.\nDo you want to use it?`);
+    if (useCard) {
+      p.hasGetOutOfJail = false;
       p.inJail = false;
       p.jailTurns = 0;
-      showModal("Out of Jail!", `${p.name} rolled doubles and is free!`);
+      showModal("Free!", "You used your Get Out of Jail Free card.");
       movePlayer(total);
-    } else {
-      p.jailTurns++;
-      if (p.jailTurns >= 3) {
-        p.money -= 50;
-        p.inJail = false;
-        p.jailTurns = 0;
-        showModal("Paid to leave Jail", `${p.name} paid $50 after 3 turns.`);
-        movePlayer(total);
-      } else {
-        showModal("Still in Jail", `${p.name} did not roll doubles. (${p.jailTurns}/3)`);
-        canRoll = false;
-        updateUI();
-        return;
-      }
+      return;
     }
-  } else {
-    if (isDoubles) {
-      doublesCount++;
-      if (doublesCount >= 3) {
-        p.inJail = true;
-        p.position = 10;
-        doublesCount = 0;
-        canRoll = false;
-        showModal("Go to Jail!", "Rolled doubles three times in a row.");
-        updateUI();
-        return;
-      }
-    } else {
-      doublesCount = 0;
-    }
-    movePlayer(total);
   }
 
-  canRoll = isDoubles && !p.inJail;
-  updateUI();
+  if (isDoubles) {
+    p.inJail = false;
+    p.jailTurns = 0;
+    showModal("Out of Jail!", `${p.name} rolled doubles and is free!`);
+    movePlayer(total);
+  } else {
+    p.jailTurns++;
+    if (p.jailTurns >= 3) {
+      p.money -= 50;
+      p.inJail = false;
+      p.jailTurns = 0;
+      showModal("Paid to leave Jail", `${p.name} paid $50 after 3 turns.`);
+      movePlayer(total);
+    } else {
+      showModal("Still in Jail", `${p.name} did not roll doubles. (${p.jailTurns}/3)`);
+      canRoll = false;
+      updateUI();
+      return;
+    }
+  }
 }
-
+  
 function movePlayer(steps) {
   const p = players[currentPlayerIndex];
   let newPos = p.position + steps;
@@ -689,35 +799,59 @@ function unmortgageProp(spaceId) {
 function drawCard(type) {
   const deck = type === "chance" ? chanceCards : chestCards;
   if (deck.length === 0) return;
+
   const card = deck[Math.floor(Math.random() * deck.length)];
   const p = players[currentPlayerIndex];
 
-  let msg = card.text;
+  let msg = card.text || "";
+
+  // Money
   if (card.money) {
     p.money += card.money;
-    msg += `\n\nMoney change: ${card.money > 0 ? "+" : ""}$${card.money}`;
+    msg += `\n\nMoney: ${card.money > 0 ? "+" : ""}$${card.money}`;
   }
+
+  // Get Out of Jail Free
+  if (card.getOutOfJail) {
+    p.hasGetOutOfJail = true;
+    msg += "\n\n→ You received a Get Out of Jail Free card!";
+  }
+
+  // Go to Jail
   if (card.goToJail) {
     p.position = 10;
     p.inJail = true;
-    msg += "\n\nSent to Jail.";
+    msg += "\n\n→ Sent to Jail";
   }
-  if (card.moveTo !== undefined) {
-    if (card.moveTo < p.position) p.money += 200;
-    p.position = card.moveTo;
-    msg += `\n\nMoved to ${board[card.moveTo].name}.`;
+
+  // Move to specific space
+  if (card.moveTo !== undefined && card.moveTo !== null && card.moveTo !== "") {
+    const target = parseInt(card.moveTo);
+    if (target < p.position) {
+      p.money += 200;
+      msg += "\n(Passed GO, +$200)";
+    }
+    p.position = target;
+    msg += `\n\n→ Moved to ${board[target]?.name || "space " + target}`;
   }
+
+  // Relative move
   if (card.moveRel) {
     let newPos = p.position + card.moveRel;
     if (newPos < 0) newPos += 40;
     if (newPos >= 40) newPos -= 40;
     p.position = newPos;
+    msg += `\n\n→ Moved ${card.moveRel > 0 ? "forward" : "back"} ${Math.abs(card.moveRel)} spaces`;
   }
 
   showModal(type === "chance" ? "Chance" : "Community Chest", msg);
   updateUI();
-}
 
+  // After moving, resolve the new space (only if we actually moved)
+  if (card.moveTo !== undefined || card.moveRel) {
+    setTimeout(() => resolveSpace(), 600);
+  }
+}
 //idk if that's put here
 function checkBankruptcy(player) {
   if (player.money >= 0) return false;
